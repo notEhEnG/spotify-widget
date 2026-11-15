@@ -1,0 +1,7 @@
+.tools/
+**/bin/
+**/obj/
+output/
+data/
+PROJECT_MEMORY.md
+*.user
