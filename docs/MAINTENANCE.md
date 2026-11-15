@@ -8,6 +8,11 @@
 - The UI dispatcher only updates controls, bounded image decoding and short animations.
   It requests timeline updates at 33 ms (200 ms with reduced motion); this is not a measured
   render frame-rate guarantee. Hidden widgets stop their animation timer.
+- `GlassWidgetWindow.xaml` is the active layout; the original XAML remains as a preserved reference.
+  Settings are an owned window; the initial Popup approach failed real pointer testing and is not used.
+  Settings placement clamps native pixel bounds to the current monitor's work area after layout.
+  `NativeGlass` requests documented desktop acrylic on Windows 11 build 22621+, with the tinted
+  glass surface as fallback. Album blur shares the decoded session artwork and clears on disconnect.
 - Lyrics requests are optional, cancellable, size-limited, strictly matched and cached only in
   memory. 429 cooldowns are honored. A wrong recording should show no lyrics rather than guess.
 - Local LRC/text files apply only to the current track. Actual synced lyrics depend on provider coverage.

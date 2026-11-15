@@ -10,14 +10,19 @@ Double-click **Start Cadence.cmd** in this folder. Keep its portable build folde
 Spotify desktop should already be open; start a song there if the widget is waiting.
 No Spotify developer account, API key or separate Spotify login is used.
 
-- **Mini / Artwork / Lyrics:** choose a view with the tabs. Mini view's view switcher is in `···` or the tray menu.
+- **Mini / Artwork / Lyrics:** choose a view in the gear settings or tray menu. Mini is the default.
+- **Background:** choose Album blur to reuse the current Spotify cover, or Glass for no wallpaper.
+  Missing artwork automatically leaves the glass surface. No extra artwork API or account is needed.
 - **Hide:** click `—`, press Escape, or use the global shortcut. Hiding stops the animation timer.
 - **Restore:** double-click the music-note tray icon, or use its menu.
-- **Shortcut:** tries Ctrl+Alt+M, then Ctrl+Alt+Shift+M if the first is occupied. The active shortcut is shown in the tray tooltip and widget footer.
-- **Always on top:** toggle the diamond button. Drag the header to reposition; resize with the bottom-right grip.
+- **Shortcut:** tries Ctrl+Alt+M, then Ctrl+Alt+Shift+M if the first is occupied. The active shortcut is shown in settings and the tray tooltip.
+- **Always on top:** toggle the pin button. Drag the header, cover, song details or empty glass to reposition;
+  buttons and the timeline keep their normal actions. Resize with the bottom-right grip.
 - **Controls:** previous/play/pause/next and timeline seeking, when Spotify exposes those controls to Windows.
 - **Keyboard:** Space plays/pauses when focus is not on a button/slider; focused buttons use normal Space activation. Focus the timeline and use Left/Right for 5-second seeks, Home/End for start/end. Ctrl+L opens Lyrics.
-- **Quit:** choose Quit Cadence in `···` or the tray menu. Closing the window hides it instead of quitting.
+- **Settings:** the gear opens a matching glass panel with switches, view/background choices and lyrics options.
+  Close with its X, Escape, or by clicking outside. The routine playback/shortcut footer has been removed.
+- **Quit:** choose Quit Cadence in settings or the tray menu. Closing the main window hides it instead of quitting.
 
 ## Lyrics
 
@@ -27,14 +32,14 @@ Lyrics can be unavailable, unsynced, mismatched, or delayed. Missing data leaves
 The client checks title/artist/duration, cancels old track requests, caches in memory and honors
 provider cooldowns. No Spotify cookies or private Spotify endpoints are used.
 
-For offline lyrics, use `··· → Load local lyrics` and select a `.lrc` or `.txt` file. It applies
+For offline lyrics, use `Settings → Open lyrics file` and select a `.lrc` or `.txt` file. It applies
 to the current track only. The ± buttons adjust timing by half a second, within ±10 seconds.
 The included demo uses original fixture text, not commercial song lyrics.
 
 ## Status and limits
 
-Version `0.1.0`, tested locally. See [VERIFICATION.md](VERIFICATION.md) for actual results and
-[the visual preview](output/ui-shipping/01-lyrics.png). This is not claimed bug-free or proven
+Development version `0.2.0`, tested locally. See [VERIFICATION.md](VERIFICATION.md) for actual results and
+[the Mini preview](output/glass-release-ui/03-mini.png) or [settings](output/glass-release-ui/08-settings.png). This is not claimed bug-free or proven
 faster than Game Bar. Longer listening sessions, sleep/resume and mixed-DPI monitors still need
 user trials. A floating desktop window is not an exclusive-fullscreen game overlay.
 
@@ -63,6 +68,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts/Build.ps1
 
 Build scripts preserve earlier output folders. Source logic is in `src/Cadence.Core`, native UI
 and media integration in `src/Cadence.Windows`, and behavioural tests in `tests/Cadence.Tests`.
+The active layout is `GlassWidgetWindow.xaml`; the original `WidgetWindow.xaml` remains preserved
+and excluded from WPF Page compilation. `--verify-drag` runs an explicit desktop demo interaction
+check, briefly moving its own window and restoring the cursor; it is not used in unattended CI.
 There is no server backend. Source-check CI builds on Windows with locked dependencies.
 
 See [contributing](CONTRIBUTING.md), [release procedure](RELEASES.md),

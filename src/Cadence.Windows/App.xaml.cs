@@ -13,7 +13,7 @@ public partial class App : Application
     {
         base.OnStartup(e);
         bool test = e.Args.Contains("--verify-ui");
-        bool demo = test || e.Args.Contains("--demo");
+        bool demo = test || e.Args.Contains("--verify-drag") || e.Args.Contains("--demo");
         if (!demo && !e.Args.Contains("--probe"))
         {
             _singleInstance = new Mutex(true, "Local\\Cadence.DesktopWidget.v1", out bool first);
@@ -31,7 +31,7 @@ public partial class App : Application
             catch (UnauthorizedAccessException) { }
             // Unexpected UI failures must be visible, rather than silently corrupting state.
             args.Handled = true;
-            if (test || e.Args.Contains("--probe")) { Shutdown(1); return; }
+            if (test || e.Args.Contains("--verify-drag") || e.Args.Contains("--probe")) { Shutdown(1); return; }
             MessageBox.Show("Cadence hit an unexpected error. Restart it from the launcher. Details are in data/errors.log.", "Cadence");
             Shutdown(1);
         };

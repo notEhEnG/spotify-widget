@@ -1,9 +1,51 @@
 # Verification — 15 November 2026
 
-Status: **tested locally**, version `0.1.0`. Not published, deployed or verified by hosted CI.
-Selected portable build: `output/Cadence-0.1.0-candidate/`.
+Status: **tested locally**, development version `0.2.0`. Not published, deployed or verified by hosted CI.
+Selected portable build: `output/Cadence-0.2.0/`. Earlier builds remain preserved.
 
-## Evidence
+## Current 0.2.0 results
+
+- `dotnet restore Cadence.slnx --locked-mode`: passed with isolated SDK `10.0.404`.
+- `dotnet run --project tests/Cadence.Tests -c Release --no-restore -- --report <new-json>`:
+  **15 passed, 0 failed**, including background preference validation and writing a new settings
+  snapshot after a partial final row without removing prior data.
+- `dotnet publish src/Cadence.Windows -c Release --no-restore -o output/Cadence-0.2.0`: succeeded.
+- `Cadence.exe --verify-ui --output output/glass-release-ui`: **46 checks passed**. Includes Mini,
+  narrow Mini, Artwork, Lyrics, plain lyrics, missing artwork, Glass/Album blur, settings switches,
+  no routine footer, and separation of drag areas from controls. Screenshots visually reviewed.
+- `Cadence.exe --verify-drag --output output/glass-release-desktop`: **7 checks passed** with actual
+  desktop mouse input: drag Mini from its cover, title and empty glass; open settings; choose Glass;
+  choose Album blur; close settings. Cursor position was restored. Windows accepted native acrylic.
+  The settings window was captured from the desktop and checked to remain entirely on screen.
+- `Cadence.exe --probe --output output/glass-release-live`: passed against live Spotify with artwork,
+  artist, album and valid timeline. Tray hide/restore, stopped hidden timer, and shortcut handler passed.
+  Ctrl+Alt+M was occupied; Ctrl+Alt+Shift+M registered. No live playback or online lyrics commands
+  were sent by these verification modes. Live playback controls remain untested.
+- The first styled Popup failed real pointer clicks and was replaced with an owned settings window.
+  A later desktop screenshot caught its lower edge beyond the display; it now clamps native pixel
+  bounds to the monitor work area after layout. The final desktop screenshot includes every action.
+- One settings test exposed a partial-row append bug, fixed by preserving the partial row and starting
+  the next JSON snapshot on a new line. A later test needed its expected client version updated to 0.2.0.
+
+Evidence: [core](output/glass-release-core/core-tests.json),
+[UI](output/glass-release-ui/ui-verification.json),
+[desktop interactions](output/glass-release-desktop/drag-verification.json),
+[live integration](output/glass-release-live/live-probe.json), and
+[package hashes](output/glass-release-package.json).
+
+Visuals: [Mini with album blur](output/glass-release-ui/03-mini.png),
+[plain glass](output/glass-release-ui/06-mini-glass.png),
+[narrow Mini](output/glass-release-ui/07-mini-narrow.png),
+[settings on the desktop](output/glass-release-desktop/desktop-settings.png).
+
+The album background reuses the decoded cover supplied by the Windows Spotify media session;
+it does not fetch Spotify Canvas videos or unrelated wallpapers. Glass remains when artwork is
+missing or explicitly selected. No extra artwork endpoint or account was added. Mini is the new
+default for fresh settings; existing preferences are preserved during this local update.
+
+## Previous 0.1.0 evidence
+
+Previous selected build: `output/Cadence-0.1.0-candidate/`.
 
 - `dotnet restore Cadence.slnx --locked-mode`: passed with the isolated Microsoft SDK `10.0.404`.
 - `dotnet publish src/Cadence.Windows/Cadence.Windows.csproj -c Release --no-restore`:

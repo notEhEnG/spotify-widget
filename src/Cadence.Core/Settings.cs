@@ -4,19 +4,21 @@ namespace Cadence.Core;
 
 public sealed record WidgetSettings
 {
-    public string Mode { get; init; } = "Lyrics";
+    public string Mode { get; init; } = "Mini";
+    public string BackgroundStyle { get; init; } = "Album";
     public bool AlwaysOnTop { get; init; } = true;
     public bool OnlineLyrics { get; init; }
     public bool AllMediaApps { get; init; }
     public bool ReducedMotion { get; init; }
     public double? Left { get; init; }
     public double? Top { get; init; }
-    public double Width { get; init; } = 400;
+    public double Width { get; init; } = 560;
     public double LyricOffsetSeconds { get; init; }
     public WidgetSettings Sanitize() => this with
     {
-        Mode = Mode is "Lyrics" or "Artwork" or "Mini" ? Mode : "Lyrics",
-        Width = double.IsFinite(Width) ? Math.Clamp(Width, 340, 620) : 400,
+        Mode = Mode is "Lyrics" or "Artwork" or "Mini" ? Mode : "Mini",
+        BackgroundStyle = BackgroundStyle is "Glass" or "Album" ? BackgroundStyle : "Album",
+        Width = double.IsFinite(Width) ? Math.Clamp(Width, 340, 900) : 560,
         Left = Left is { } x && double.IsFinite(x) ? x : null,
         Top = Top is { } y && double.IsFinite(y) ? y : null,
         LyricOffsetSeconds = double.IsFinite(LyricOffsetSeconds) ? Math.Clamp(LyricOffsetSeconds, -10, 10) : 0
@@ -48,7 +50,17 @@ public sealed class SettingsJournal(string path)
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
-            await File.AppendAllTextAsync(path, JsonSerializer.Serialize(settings.Sanitize()) + Environment.NewLine);
+            string separator = "";
+            if (File.Exists(path))
+            {
+                using var existing = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                if (existing.Length > 0)
+                {
+                    existing.Seek(-1, SeekOrigin.End);
+                    if (existing.ReadByte() is not (10 or 13)) separator = Environment.NewLine;
+                }
+            }
+            await File.AppendAllTextAsync(path, separator + JsonSerializer.Serialize(settings.Sanitize()) + Environment.NewLine);
         }
         finally { _gate.Release(); }
     }

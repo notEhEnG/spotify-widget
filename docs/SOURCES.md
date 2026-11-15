@@ -8,3 +8,5 @@
 - [Game Bar widget overview](https://learn.microsoft.com/en-us/xbox/game-bar/overview): Game Bar widgets use UWP XAML; this chosen desktop app is a different integration.
 - [Microsoft .NET Windows installation guidance](https://learn.microsoft.com/en-us/dotnet/core/install/windows): SDK/runtime distinction and isolated installation support.
 - [Official .NET 10 release metadata](https://builds.dotnet.microsoft.com/dotnet/release-metadata/10.0/releases.json): local SDK download and SHA-512 verification evidence is in `.tools/sdk-source.json`.
+- [DWM backdrop types](https://learn.microsoft.com/en-us/windows/win32/api/dwmapi/ne-dwmapi-dwm_systembackdrop_type): transient-window material is Desktop Acrylic on supported Windows 11 builds, minimum build 22621.
+- [Extending the DWM frame](https://learn.microsoft.com/en-us/windows/win32/api/dwmapi/nf-dwmapi-dwmextendframeintoclientarea): negative margins extend glass across the client area.

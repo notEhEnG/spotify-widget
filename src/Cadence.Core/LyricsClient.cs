@@ -23,7 +23,7 @@ public sealed class LyricsClient(HttpClient http)
                 "&duration=" + Math.Round(track.Duration).ToString(System.Globalization.CultureInfo.InvariantCulture);
             if (!string.IsNullOrWhiteSpace(track.Album)) url += "&album_name=" + Uri.EscapeDataString(track.Album);
             using var request = new HttpRequestMessage(HttpMethod.Get, url);
-            request.Headers.UserAgent.ParseAdd("Cadence/0.1.0 (local-only Windows music widget; https://lrclib.net/docs)");
+            request.Headers.UserAgent.ParseAdd("Cadence/0.2.0 (local-only Windows music widget; https://lrclib.net/docs)");
             using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellation);
             if (response.StatusCode == HttpStatusCode.TooManyRequests)
             {

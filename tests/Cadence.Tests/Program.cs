@@ -70,7 +70,7 @@ await Check("Online lookup encodes metadata, identifies client and caches per tr
     Assert(result.Document?.IsSynced == true && cached.Document == result.Document, "synced response");
     Assert(handler.Count == 1, "only one request");
     Assert(handler.Uri!.Host == "lrclib.net" && handler.Uri.Query.Contains("duration=180"), "exact provider and duration");
-    Assert(handler.UserAgent.Contains("Cadence/0.1.0"), "client identified");
+    Assert(handler.UserAgent.Contains("Cadence/0.2.0"), "client identified");
 });
 await Check("Provider 404 is a normal unavailable state", async () =>
 {
@@ -130,7 +130,11 @@ await Check("Settings preserve earlier values and recover from partial final wri
     var recovered = journal.Load(); Assert(recovered.Mode == "Artwork" && !recovered.AlwaysOnTop, "last complete snapshot");
     Assert(File.ReadAllLines(path).Length == 3, "old data preserved");
     var safe = new WidgetSettings { Mode = "invalid", Width = double.NaN, LyricOffsetSeconds = 999 }.Sanitize();
-    Assert(safe.Mode == "Lyrics" && safe.Width == 400 && safe.LyricOffsetSeconds == 10, "invalid preferences sanitized");
+    Assert(safe.Mode == "Mini" && safe.Width == 560 && safe.LyricOffsetSeconds == 10, "invalid preferences sanitized");
+    Assert(new WidgetSettings().Mode == "Mini" && new WidgetSettings().BackgroundStyle == "Album", "compact artwork defaults");
+    Assert(new WidgetSettings { BackgroundStyle = "invalid" }.Sanitize().BackgroundStyle == "Album", "background preference sanitized");
+    await journal.SaveAsync(new() { BackgroundStyle = "Glass", ReducedMotion = true });
+    Assert(journal.Load().BackgroundStyle == "Glass" && journal.Load().ReducedMotion, "appearance preferences persist without losing earlier rows");
 });
 
 Console.WriteLine($"RESULT: {passed} passed, {failed} failed. No network or live playback commands used.");

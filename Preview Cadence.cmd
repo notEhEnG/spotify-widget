@@ -1,2 +1,2 @@
 @echo off
-start "" "%~dp0output\Cadence-0.1.0-candidate\Cadence.exe" --demo
+start "" "%~dp0output\Cadence-0.2.0\Cadence.exe" --demo

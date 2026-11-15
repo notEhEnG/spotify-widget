@@ -14,6 +14,6 @@
     <SelfContained>true</SelfContained>
     <PublishSingleFile>false</PublishSingleFile>
   </PropertyGroup>
-  <ItemGroup><ProjectReference Include="../Cadence.Core/Cadence.Core.csproj" /></ItemGroup>
+  <ItemGroup><ProjectReference Include="../Cadence.Core/Cadence.Core.csproj" /><Page Remove="WidgetWindow.xaml" /></ItemGroup>
   <ItemGroup><EmbeddedResource Include="Assets/Cadence.ico" /></ItemGroup>
 </Project>
