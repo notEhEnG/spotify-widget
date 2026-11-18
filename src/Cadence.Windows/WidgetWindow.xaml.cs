@@ -1012,6 +1012,16 @@ public partial class WidgetWindow : Window
         Require(!_settings.ShowRemainingTime && DurationText.Text == "3:38", "Actual time label switches back to track duration");
         await DesktopDragProbe.ClickAsync(PinButton);
         Require(!Topmost, "Actual pin button turns off always-on-top");
+        var toolbarSurface = (Border)PinButton.Template.FindName("Surface", PinButton);
+        var pinAdorners = System.Windows.Documents.AdornerLayer.GetAdornerLayer(PinButton);
+        Require(PinButton.IsKeyboardFocused && toolbarSurface.BorderThickness == new Thickness(0) &&
+            pinAdorners?.GetAdorners(PinButton) is not { Length: > 0 }, "Mouse click leaves no persistent toolbar outline");
+        Screenshot(directory, "pointer-focus");
+        await DesktopDragProbe.PressKeyAsync(0x09);
+        var outputAdorners = System.Windows.Documents.AdornerLayer.GetAdornerLayer(OutputButton);
+        Require(OutputButton.IsKeyboardFocused && outputAdorners?.GetAdorners(OutputButton) is { Length: > 0 },
+            "Tab to Windows sound output shows a keyboard focus cue");
+        Screenshot(directory, "keyboard-focus");
         await DesktopDragProbe.ClickAsync(PinButton);
         Require(Topmost, "Actual pin button restores always-on-top");
         await ClickMenuRowForTestAsync("Settings");

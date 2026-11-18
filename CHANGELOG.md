@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Give toolbar buttons a brief tint while pressed and show the focus outline only during keyboard navigation.
+
 - Center the Mini transport around Play, with matching Previous and Next buttons and lighter
   shuffle, mark and overflow actions. Keep only the title and artist in the centered track line.
 - Use a quieter blue surface, equal header icon spacing and a blue status dot. Keep the live

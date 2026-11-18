@@ -1,7 +1,20 @@
 # Verification — 15 November 2026
 
 Status: **tested locally**, development version `0.2.0`. Not published, deployed or verified by hosted CI.
-Selected portable build: `output/Cadence-balanced/Cadence/`. Earlier builds remain preserved.
+Selected portable build: `output/Cadence-click-feedback/Cadence/`. Earlier builds remain preserved.
+
+## Pointer feedback — 18 November 2026
+
+- `scripts/Build.ps1 -OutputName Cadence-click-feedback` passed 15 core tests,
+  portable publish and 65 WPF checks.
+- `Cadence.exe --verify-drag --output output/Cadence-click-feedback/desktop` passed 38
+  native input checks. The Pin button uses the same template as Windows sound output.
+  Clicking it left keyboard focus without painting a focus outline. Tab moved focus
+  to Windows sound output and displayed the neutral outline. The probe uses demo playback.
+
+Evidence: [desktop checks](output/Cadence-click-feedback/desktop/drag-verification.json),
+[pointer screenshot](output/Cadence-click-feedback/desktop/pointer-focus.png),
+[keyboard screenshot](output/Cadence-click-feedback/desktop/keyboard-focus.png).
 
 ## Balanced transport refinement — 18 November 2026
 

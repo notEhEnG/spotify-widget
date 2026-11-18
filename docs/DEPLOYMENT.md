@@ -1,7 +1,7 @@
 # Local delivery
 
 Cadence is a portable native desktop application, with no backend service or credentials.
-The selected local build is `output/Cadence-balanced/Cadence/`. Launch it with
+The selected local build is `output/Cadence-click-feedback/Cadence/`. Launch it with
 `Start Cadence.cmd`, or use `Preview Cadence.cmd` for fixture playback.
 If a previous Cadence instance is running, choose Quit in its tray menu before starting the new build.
 Keep all DLLs, resources and runtime files together. No installer is required.
