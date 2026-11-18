@@ -1,7 +1,7 @@
 # Local delivery
 
 Cadence is a portable native desktop application, with no backend service or credentials.
-The selected local build is `output/Cadence-player/Cadence/`. Launch it with
+The selected local build is `output/Cadence-balanced/Cadence/`. Launch it with
 `Start Cadence.cmd`, or use `Preview Cadence.cmd` for fixture playback.
 If a previous Cadence instance is running, choose Quit in its tray menu before starting the new build.
 Keep all DLLs, resources and runtime files together. No installer is required.
@@ -17,7 +17,7 @@ desktop, not CI. It never controls Spotify or enables online lyrics.
 
 Preferences are stored in the build folder's `data/settings.jsonl`; errors may be appended
 to `data/errors.log`. This build carries forward the settings journal from
-`output/Cadence-cover-preview/Cadence/data/settings.jsonl`. Its separate Mini width starts at 360 when the journal
+`output/Cadence-player/Cadence/data/settings.jsonl`. Its separate Mini width starts at 360 when the journal
 has no Mini width. Earlier build folders and
 data remain intact. No registry autorun, scheduled task or production deployment is configured.
 

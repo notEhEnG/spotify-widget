@@ -8,7 +8,7 @@
   <SolidColorBrush x:Key="AccentBrush" Color="#B6F0BC"/>
   <Style x:Key="SettingsLabel" TargetType="TextBlock"><Setter Property="FontSize" Value="10"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Foreground" Value="#AAC0CA"/></Style>
   <Style x:Key="PlayButtonStyle" TargetType="Button">
-   <Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="White"/><Setter Property="Background" Value="#283A50"/><Setter Property="BorderBrush" Value="#4B6073"/><Setter Property="BorderThickness" Value="1"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
+   <Setter Property="Cursor" Value="Hand"/><Setter Property="Foreground" Value="White"/><Setter Property="Background" Value="#327488A5"/><Setter Property="BorderBrush" Value="#397D94B2"/><Setter Property="BorderThickness" Value="1"/><Setter Property="VerticalAlignment" Value="Center"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
     <Border x:Name="PlaySurface" CornerRadius="35" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}">
      <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
     </Border>

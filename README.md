@@ -46,7 +46,7 @@ The included demo uses original fixture text, not commercial song lyrics.
 ## Status and limits
 
 Development version `0.2.0`, tested locally. See [VERIFICATION.md](VERIFICATION.md) for actual results and
-[the Mini preview](output/Cadence-player/ui/03-mini.png) or [overflow](output/Cadence-player/desktop/overflow.png). This is not claimed bug-free or proven
+[the Mini preview](output/Cadence-balanced/ui/03-mini.png) or [overflow](output/Cadence-balanced/desktop/overflow.png). This is not claimed bug-free or proven
 faster than Game Bar. Longer listening sessions, sleep/resume and mixed-DPI monitors still need
 user trials. A floating desktop window is not an exclusive-fullscreen game overlay.
 

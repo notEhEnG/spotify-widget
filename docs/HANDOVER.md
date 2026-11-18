@@ -6,10 +6,11 @@ The project is a local native WPF prototype, development package `0.2.0`, named 
 Read `PROJECT_MEMORY.md`, then inspect Git status and the latest commits. Read only relevant
 source files. Never lose existing files or old binaries; use new output folders for revisions.
 
-Selected build: `output/Cadence-player/Cadence/`. Launch with the root CMD file.
+Selected build: `output/Cadence-balanced/Cadence/`. Launch with the root CMD file.
 Mini defaults to 360 × 202 and compact to 360 × 178. It has transparent corners, an inset resize
 target and two layers of cover-coloured seek animation. The overflow uses an owned native window
-for pointer and keyboard focus. The larger views retain their shared width.
+for pointer and keyboard focus. Play is centered between matching skip buttons. The track
+line uses only the session's title and artist. Larger views retain their shared width.
 Live session
 metadata and cover art have been tested against the installed Spotify app. Real playback
 commands were deliberately not sent during automated tests. Online lyrics are opt-in; a public

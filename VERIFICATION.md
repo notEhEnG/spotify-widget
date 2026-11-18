@@ -1,7 +1,23 @@
 # Verification — 15 November 2026
 
 Status: **tested locally**, development version `0.2.0`. Not published, deployed or verified by hosted CI.
-Selected portable build: `output/Cadence-player/Cadence/`. Earlier builds remain preserved.
+Selected portable build: `output/Cadence-balanced/Cadence/`. Earlier builds remain preserved.
+
+## Balanced transport refinement — 18 November 2026
+
+- `scripts/Build.ps1 -OutputName Cadence-balanced` passed locked restore, 15 core tests,
+  portable publish and 65 WPF checks. The fixtures assert title/artist-only metadata, the demo
+  timestamps, equal skip sizing, center alignment, and plain secondary controls at 360 and
+  300 logical pixels. Playback, seek, cover tint and reduced motion checks also passed.
+- `Cadence.exe --verify-drag --output output/Cadence-balanced/desktop` passed 36 input
+  checks, including compact control geometry, seeking, shuffle, marks, and menu navigation.
+  Playback commands on this build were exercised in demo mode.
+- The read-only live probe reconnected to Spotify, read artwork and timing, and passed
+  tray hide and restore. Both global shortcut combinations were occupied during the probe.
+
+Evidence: [comparison](design-qa.md), [WPF checks](output/Cadence-balanced/ui/ui-verification.json),
+[desktop checks](output/Cadence-balanced/desktop/drag-verification.json),
+[live read](output/Cadence-balanced/live/live-probe.json).
 
 ## Compact card and native overflow — 18 November 2026
 

@@ -1,2 +1,2 @@
 @echo off
-start "" "%~dp0output\Cadence-player\Cadence\Cadence.exe"
+start "" "%~dp0output\Cadence-balanced\Cadence\Cadence.exe"

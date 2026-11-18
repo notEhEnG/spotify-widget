@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Center the Mini transport around Play, with matching Previous and Next buttons and lighter
+  shuffle, mark and overflow actions. Keep only the title and artist in the centered track line.
+- Use a quieter blue surface, equal header icon spacing and a blue status dot. Keep the live
+  wave colour tied to the cover. The demo shows Sign · Aimer at 0:48 of 3:38.
+
 - Restyle Mini as a 360 × 202 dark artwork card with centered track information, two overlapping
   album-coloured wave layers and a 178-high compact setting.
 - Add a three-dot popover for repeat, shuffle, restart, appearance, pinning, copy, settings

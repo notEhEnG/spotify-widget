@@ -1,5 +1,20 @@
 # Native player design QA
 
+## Control refinement
+
+| Prior native card | Refined native card |
+| --- | --- |
+| ![Prior Mini](output/Cadence-player/ui/03-mini.png) | ![Refined Mini](output/Cadence-balanced/ui/03-mini.png) |
+
+The 360 × 202 playing fixture shows Sign · Aimer, 0:48 and 3:38. The main transport axis
+passes through the center of Play. Previous and Next use mirrored glyphs and matching discs.
+Shuffle, the smaller mark, and the ellipsis have transparent resting surfaces. The header
+has equally spaced utilities and a blue dot. The blue backdrop uses local fixture artwork
+and the playing wave uses its palette. The connected player continues to use live artwork.
+The [minimum-width capture](output/Cadence-balanced/ui/07-mini-narrow.png) and
+[compact capture](output/Cadence-balanced/desktop/compact.png) were checked for alignment
+and visible actions.
+
 Source visual truth: the three inline reference images supplied with the 18 November request,
 plus its written brief. The first image shows the playing card. The second and third show
 the open overflow. The reference is visible in the conversation, while the local attachment
