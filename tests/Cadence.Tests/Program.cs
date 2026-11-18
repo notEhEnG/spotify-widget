@@ -132,6 +132,8 @@ await Check("Settings preserve earlier values and recover from partial final wri
     var safe = new WidgetSettings { Mode = "invalid", Width = double.NaN, LyricOffsetSeconds = 999 }.Sanitize();
     Assert(safe.Mode == "Mini" && safe.Width == 560 && safe.LyricOffsetSeconds == 10, "invalid preferences sanitized");
     Assert(new WidgetSettings().Mode == "Mini" && new WidgetSettings().BackgroundStyle == "Album", "compact artwork defaults");
+    Assert(safe.MiniWidth == 360 && new WidgetSettings { MiniWidth = 250, Width = 640 }.Sanitize() is { MiniWidth: 300, Width: 640 },
+        "Mini width is sanitized independently of the expanded views");
     Assert(new WidgetSettings { BackgroundStyle = "invalid" }.Sanitize().BackgroundStyle == "Album", "background preference sanitized");
     await journal.SaveAsync(new() { BackgroundStyle = "Glass", ReducedMotion = true });
     Assert(journal.Load().BackgroundStyle == "Glass" && journal.Load().ReducedMotion, "appearance preferences persist without losing earlier rows");

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Shrink Mini to 360 × 206 with transparent rounded corners, a text-only header, and a clearer
+  album background. Keep pin, settings, hide, transport controls and inset mouse resizing.
+- Put the cyan seek track above circular transport controls and animate a smooth wave along played progress.
+  The wave pauses with playback and respects Reduce motion.
+- Show a selected shuffle control when Windows reports that the current media session supports it.
+- Remember Mini's width separately from Artwork and Lyrics. Keep existing preferences and
+  expanded-view width when transitioning to the compact build.
+
 ### 0.2.0 development preview — 15 November 2026
 
 - Glass appearance based on the owner's reference, native Windows acrylic where available, mint

@@ -6,7 +6,10 @@ The project is a local native WPF prototype, development package `0.2.0`, named 
 Read `PROJECT_MEMORY.md`, then inspect Git status and the latest commits. Read only relevant
 source files. Never lose existing files or old binaries; use new output folders for revisions.
 
-Selected build: `output/Cadence-0.2.0/`. Launch with the root CMD file. Live session
+Selected build: `output/Cadence-wave/Cadence/`. Launch with the root CMD file.
+Mini defaults to 360 × 206 with per-pixel transparent corners and an inset resize target.
+The seek wave comes from playback position. The larger views retain their shared width.
+Live session
 metadata and cover art have been tested against the installed Spotify app. Real playback
 commands were deliberately not sent during automated tests. Online lyrics are opt-in; a public
 documentation sample was used for the external provider check, not the owner's current song.

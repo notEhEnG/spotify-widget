@@ -12,6 +12,7 @@ public sealed record MediaSnapshot(string Title, string Artist, string Album, st
     bool Playing, bool CanToggle, bool CanNext, bool CanPrevious, bool CanSeek, byte[]? Artwork, string Message)
 {
     public bool HasTrack => !string.IsNullOrWhiteSpace(Title);
+    public bool? ShuffleActive { get; init; }
     public static MediaSnapshot Empty(string message) => new("", "", "", "", 0, 0, false, false, false, false, false, null, message);
 }
 
@@ -165,7 +166,8 @@ public sealed class MediaBridge : IAsyncDisposable
             position += Math.Clamp((DateTimeOffset.UtcNow - timeline.LastUpdatedTime).TotalSeconds, 0, duration) * (info.PlaybackRate ?? 1);
         _last = _last with { Position = Math.Clamp(position, 0, duration), Duration = duration, Playing = playing,
             CanToggle = info.Controls.IsPlayPauseToggleEnabled || (playing ? info.Controls.IsPauseEnabled : info.Controls.IsPlayEnabled), CanNext = info.Controls.IsNextEnabled,
-            CanPrevious = info.Controls.IsPreviousEnabled, CanSeek = info.Controls.IsPlaybackPositionEnabled && duration > 0, Message = "" };
+            CanPrevious = info.Controls.IsPreviousEnabled, CanSeek = info.Controls.IsPlaybackPositionEnabled && duration > 0,
+            ShuffleActive = info.Controls.IsShuffleEnabled ? info.IsShuffleActive : null, Message = "" };
         Changed?.Invoke(_last);
     }
     public async Task<bool> CommandAsync(string command, double seconds = 0)
@@ -182,6 +184,7 @@ public sealed class MediaBridge : IAsyncDisposable
                 "toggle" => session.TryPlayAsync(),
                 "next" => session.TrySkipNextAsync(),
                 "previous" => session.TrySkipPreviousAsync(),
+                "shuffle" when playback.Controls.IsShuffleEnabled && playback.IsShuffleActive is bool active => session.TryChangeShuffleActiveAsync(!active),
                 "seek" => session.TryChangePlaybackPositionAsync(TimeSpan.FromSeconds(Math.Clamp(seconds, 0, _last.Duration)).Ticks),
                 _ => throw new ArgumentException("Unknown playback command", nameof(command))
             };

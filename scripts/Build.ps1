@@ -1,4 +1,7 @@
-param([string]$SdkPath)
+param(
+    [string]$SdkPath,
+    [ValidatePattern('^[A-Za-z0-9][A-Za-z0-9_-]*$')][string]$OutputName
+)
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
 if (-not $SdkPath) {
@@ -10,7 +13,8 @@ $env:DOTNET_GENERATE_ASPNET_CERTIFICATE = 'false'
 $env:DOTNET_CLI_HOME = Join-Path $projectRoot '.tools\cli-home'
 $env:NUGET_PACKAGES = Join-Path $projectRoot '.tools\nuget'
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss-fff'
-$outputRoot = Join-Path $projectRoot ('output\build-' + $stamp)
+$outputRoot = Join-Path $projectRoot ('output\' + $(if ($OutputName) { $OutputName } else { 'build-' + $stamp }))
+if (Test-Path -LiteralPath $outputRoot) { throw "Output already exists: $outputRoot" }
 $appFolder = Join-Path $outputRoot 'Cadence'
 Push-Location $projectRoot
 try {

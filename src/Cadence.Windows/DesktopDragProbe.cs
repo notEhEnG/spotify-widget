@@ -12,6 +12,7 @@ namespace Cadence.Windows;
 internal static class DesktopDragProbe
 {
     public static string LastClick { get; private set; } = "";
+    public static string LastDrag { get; private set; } = "";
     public static void CaptureWindow(FrameworkElement element, string path)
     {
         var source = (HwndSource?)PresentationSource.FromVisual(element);
@@ -35,10 +36,12 @@ internal static class DesktopDragProbe
         }
         finally { Mouse(0x0004); SetCursorPos(cursor.X, cursor.Y); }
     }
-    public static async Task<bool> DragAsync(Window window, FrameworkElement surface, double xFraction = 0.5, double yFraction = 0.5)
+    public static async Task<bool> DragAsync(Window window, FrameworkElement surface, double xFraction = 0.5, double yFraction = 0.5, bool resize = false, Func<bool>? check = null)
     {
         var origin = new Point(window.Left, window.Top);
+        var originalSize = new Size(window.Width, window.Height);
         var start = surface.PointToScreen(new Point(surface.ActualWidth * xFraction, surface.ActualHeight * yFraction));
+        var source = (HwndSource?)PresentationSource.FromVisual(surface);
         GetCursorPos(out var cursor);
         try
         {
@@ -46,6 +49,8 @@ internal static class DesktopDragProbe
             {
                 SetCursorPos((int)start.X, (int)start.Y);
                 Thread.Sleep(80);
+                GetCursorPos(out var actual);
+                LastDrag = $"target={source?.Handle}, pointer={actual.X},{actual.Y}, hit={WindowFromPoint(actual)}";
                 Mouse(0x0002);
                 for (int step = 1; step <= 6; step++)
                 {
@@ -56,13 +61,19 @@ internal static class DesktopDragProbe
                 Mouse(0x0004);
             });
             await Task.Delay(100);
-            return window.Left > origin.X + 20 && window.Top > origin.Y + 10;
+            LastDrag += $", before={origin}/{originalSize}, after={window.Left},{window.Top}/{window.Width},{window.Height}";
+            if (check is not null) return check();
+            return resize
+                ? window.Width > originalSize.Width + 20 && window.Height > originalSize.Height + 10 &&
+                    Math.Abs(window.Left - origin.X) < 1 && Math.Abs(window.Top - origin.Y) < 1
+                : window.Left > origin.X + 20 && window.Top > origin.Y + 10;
         }
         finally
         {
             Mouse(0x0004);
             SetCursorPos(cursor.X, cursor.Y);
             window.Left = origin.X; window.Top = origin.Y;
+            if (resize) { window.Width = originalSize.Width; window.Height = originalSize.Height; }
         }
     }
     private static void Mouse(uint flags)

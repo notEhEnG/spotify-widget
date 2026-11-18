@@ -13,12 +13,17 @@ public sealed record WidgetSettings
     public double? Left { get; init; }
     public double? Top { get; init; }
     public double Width { get; init; } = 560;
+    public const double DefaultMiniWidth = 360;
+    public const double MinimumMiniWidth = 300;
+    public const double MaximumWidth = 900;
+    public double MiniWidth { get; init; } = DefaultMiniWidth;
     public double LyricOffsetSeconds { get; init; }
     public WidgetSettings Sanitize() => this with
     {
         Mode = Mode is "Lyrics" or "Artwork" or "Mini" ? Mode : "Mini",
         BackgroundStyle = BackgroundStyle is "Glass" or "Album" ? BackgroundStyle : "Album",
-        Width = double.IsFinite(Width) ? Math.Clamp(Width, 340, 900) : 560,
+        Width = double.IsFinite(Width) ? Math.Clamp(Width, 340, MaximumWidth) : 560,
+        MiniWidth = double.IsFinite(MiniWidth) ? Math.Clamp(MiniWidth, MinimumMiniWidth, MaximumWidth) : DefaultMiniWidth,
         Left = Left is { } x && double.IsFinite(x) ? x : null,
         Top = Top is { } y && double.IsFinite(y) ? y : null,
         LyricOffsetSeconds = double.IsFinite(LyricOffsetSeconds) ? Math.Clamp(LyricOffsetSeconds, -10, 10) : 0

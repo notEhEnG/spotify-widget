@@ -1,9 +1,29 @@
 # Verification — 15 November 2026
 
 Status: **tested locally**, development version `0.2.0`. Not published, deployed or verified by hosted CI.
-Selected portable build: `output/Cadence-0.2.0/`. Earlier builds remain preserved.
+Selected portable build: `output/Cadence-wave/Cadence/`. Earlier builds remain preserved.
 
-## Current 0.2.0 results
+## Compact waveform preview — 18 November 2026
+
+- `scripts/Build.ps1 -OutputName Cadence-wave` passed locked restore, all 15 core tests,
+  self-contained Windows publish and 54 offscreen WPF checks. The screenshots confirm a
+  360 × 206 Mini card and 300-pixel minimum width, with fully transparent corner pixels.
+  The checks also cover wave movement during play, stable paused frames, and Reduce motion.
+- `Cadence.exe --verify-drag --output output/Cadence-wave/desktop` passed 16 checks with
+  real Windows mouse input, including three drag areas, rounded-corner resizing, track click
+  and playhead drag, play/pause, shuffle, pin, gear, background changes and hide.
+- `Cadence.exe --probe --output output/Cadence-wave/live` read a live Spotify desktop session,
+  artwork and a valid timeline and confirmed shuffle is available. Tray hide and restore
+  worked. Both shortcut candidates were unavailable during the probe. The probe did not send
+  real Spotify playback actions or request online lyrics. Cross-monitor DPI behavior remains unverified.
+- Copied the earlier settings journal byte for byte into the new build. The earlier executable
+  and settings journal still exist. This is a local build of the existing development version 0.2.0.
+
+Evidence: [Mini](output/Cadence-wave/ui/03-mini.png),
+[core tests](output/Cadence-wave/core-tests.json), [WPF checks](output/Cadence-wave/ui/ui-verification.json),
+[mouse checks](output/Cadence-wave/desktop/drag-verification.json), [Spotify probe](output/Cadence-wave/live/live-probe.json).
+
+## 15 November 0.2.0 results
 
 - `dotnet restore Cadence.slnx --locked-mode`: passed with isolated SDK `10.0.404`.
 - `dotnet run --project tests/Cadence.Tests -c Release --no-restore -- --report <new-json>`:

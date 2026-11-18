@@ -11,14 +11,19 @@ Spotify desktop should already be open; start a song there if the widget is wait
 No Spotify developer account, API key or separate Spotify login is used.
 
 - **Mini / Artwork / Lyrics:** choose a view in the gear settings or tray menu. Mini is the default.
+- **Compact Mini:** 360 × 206 by default, with a text-only source header and a blue playback wave
+  above the seek track. It pauses with playback and switches to a plain seek track when Reduce
+  motion is on. It uses song position to animate the wave.
 - **Background:** choose Album blur to reuse the current Spotify cover, or Glass for no wallpaper.
-  Missing artwork automatically leaves the glass surface. No extra artwork API or account is needed.
-- **Hide:** click `—`, press Escape, or use the global shortcut. Hiding stops the animation timer.
+  Mini uses a clearer cover behind the controls. Missing artwork falls back to a dark card.
+- **Hide:** click the X, press Escape, or use the global shortcut. Hiding stops the animation timer.
 - **Restore:** double-click the music-note tray icon, or use its menu.
 - **Shortcut:** tries Ctrl+Alt+M, then Ctrl+Alt+Shift+M if the first is occupied. The active shortcut is shown in settings and the tray tooltip.
 - **Always on top:** toggle the pin button. Drag the header, cover, song details or empty glass to reposition;
-  buttons and the timeline keep their normal actions. Resize with the bottom-right grip.
+  buttons and the timeline keep their normal actions. Drag just inside the bottom-right edge to
+  resize. Mini remembers its width separately from Artwork and Lyrics.
 - **Controls:** previous/play/pause/next and timeline seeking, when Spotify exposes those controls to Windows.
+  Shuffle appears when the active media session exposes both its state and its control.
 - **Keyboard:** Space plays/pauses when focus is not on a button/slider; focused buttons use normal Space activation. Focus the timeline and use Left/Right for 5-second seeks, Home/End for start/end. Ctrl+L opens Lyrics.
 - **Settings:** the gear opens a matching glass panel with switches, view/background choices and lyrics options.
   Close with its X, Escape, or by clicking outside. The routine playback/shortcut footer has been removed.
@@ -39,7 +44,7 @@ The included demo uses original fixture text, not commercial song lyrics.
 ## Status and limits
 
 Development version `0.2.0`, tested locally. See [VERIFICATION.md](VERIFICATION.md) for actual results and
-[the Mini preview](output/glass-release-ui/03-mini.png) or [settings](output/glass-release-ui/08-settings.png). This is not claimed bug-free or proven
+[the Mini preview](output/Cadence-wave/ui/03-mini.png) or [settings](output/Cadence-wave/ui/08-settings.png). This is not claimed bug-free or proven
 faster than Game Bar. Longer listening sessions, sleep/resume and mixed-DPI monitors still need
 user trials. A floating desktop window is not an exclusive-fullscreen game overlay.
 
