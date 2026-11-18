@@ -15,12 +15,8 @@ public sealed record MediaSnapshot(string Title, string Artist, string Album, st
     public bool HasTrack => !string.IsNullOrWhiteSpace(Title);
     public bool? ShuffleActive { get; init; }
     public MediaPlaybackAutoRepeatMode? RepeatMode { get; init; }
-    public static MediaPlaybackAutoRepeatMode NextRepeat(MediaPlaybackAutoRepeatMode mode) => mode switch
-    {
-        MediaPlaybackAutoRepeatMode.None => MediaPlaybackAutoRepeatMode.List,
-        MediaPlaybackAutoRepeatMode.List => MediaPlaybackAutoRepeatMode.Track,
-        _ => MediaPlaybackAutoRepeatMode.None
-    };
+    public double PlaybackRate { get; init; } = 1;
+    public bool CanSetRate { get; init; }
     public static MediaSnapshot Empty(string message) => new("", "", "", "", 0, 0, false, false, false, false, false, null, message);
 }
 
@@ -170,13 +166,15 @@ public sealed class MediaBridge : IAsyncDisposable
         var duration = Math.Max(0, (timeline.EndTime - timeline.StartTime).TotalSeconds);
         var playing = info.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
         var position = (timeline.Position - timeline.StartTime).TotalSeconds;
+        double rate = info.PlaybackRate is > 0 and <= 4 ? info.PlaybackRate.Value : 1;
         if (playing && timeline.LastUpdatedTime.Year > 2000)
-            position += Math.Clamp((DateTimeOffset.UtcNow - timeline.LastUpdatedTime).TotalSeconds, 0, duration) * (info.PlaybackRate ?? 1);
+            position += Math.Clamp((DateTimeOffset.UtcNow - timeline.LastUpdatedTime).TotalSeconds, 0, duration) * rate;
         _last = _last with { Position = Math.Clamp(position, 0, duration), Duration = duration, Playing = playing,
             CanToggle = info.Controls.IsPlayPauseToggleEnabled || (playing ? info.Controls.IsPauseEnabled : info.Controls.IsPlayEnabled), CanNext = info.Controls.IsNextEnabled,
             CanPrevious = info.Controls.IsPreviousEnabled, CanSeek = info.Controls.IsPlaybackPositionEnabled && duration > 0,
             ShuffleActive = info.Controls.IsShuffleEnabled ? info.IsShuffleActive : null,
-            RepeatMode = info.Controls.IsRepeatEnabled ? info.AutoRepeatMode : null, Message = "" };
+            RepeatMode = info.Controls.IsRepeatEnabled ? info.AutoRepeatMode : null,
+            PlaybackRate = rate, CanSetRate = info.Controls.IsPlaybackRateEnabled, Message = "" };
         Changed?.Invoke(_last);
     }
     public async Task<bool> CommandAsync(string command, double seconds = 0)
@@ -191,12 +189,24 @@ public sealed class MediaBridge : IAsyncDisposable
                 "toggle" when playback.Controls.IsPlayPauseToggleEnabled => session.TryTogglePlayPauseAsync(),
                 "toggle" when playback.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing => session.TryPauseAsync(),
                 "toggle" => session.TryPlayAsync(),
+                "confirm-current-state" when playback.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing &&
+                    playback.Controls.IsPlayEnabled => session.TryPlayAsync(),
+                "confirm-current-state" when playback.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Paused &&
+                    playback.Controls.IsPauseEnabled => session.TryPauseAsync(),
+                "confirm-current-position" when playback.Controls.IsPlaybackPositionEnabled &&
+                    playback.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Paused =>
+                    session.TryChangePlaybackPositionAsync(session.GetTimelineProperties().Position.Ticks),
+                "confirm-current-repeat" when playback.Controls.IsRepeatEnabled && playback.AutoRepeatMode is { } repeat =>
+                    session.TryChangeAutoRepeatModeAsync(repeat),
                 "next" => session.TrySkipNextAsync(),
                 "previous" => session.TrySkipPreviousAsync(),
                 "shuffle" when playback.Controls.IsShuffleEnabled && playback.IsShuffleActive is bool active => session.TryChangeShuffleActiveAsync(!active),
-                "repeat" when playback.Controls.IsRepeatEnabled && playback.AutoRepeatMode is MediaPlaybackAutoRepeatMode mode =>
-                    session.TryChangeAutoRepeatModeAsync(MediaSnapshot.NextRepeat(mode)),
-                "seek" => session.TryChangePlaybackPositionAsync(TimeSpan.FromSeconds(Math.Clamp(seconds, 0, _last.Duration)).Ticks),
+                "repeat" when playback.Controls.IsRepeatEnabled && playback.AutoRepeatMode.HasValue && seconds is 0 or 1 or 2 =>
+                    session.TryChangeAutoRepeatModeAsync((MediaPlaybackAutoRepeatMode)(int)seconds),
+                "rate" when playback.Controls.IsPlaybackRateEnabled && seconds is 0.75 or 1 or 1.25 or 1.5 or 2 =>
+                    session.TryChangePlaybackRateAsync(seconds),
+                "seek" when playback.Controls.IsPlaybackPositionEnabled => session.TryChangePlaybackPositionAsync(
+                    (session.GetTimelineProperties().StartTime + TimeSpan.FromSeconds(Math.Clamp(seconds, 0, _last.Duration))).Ticks),
                 _ => throw new ArgumentException("Unknown playback command", nameof(command))
             };
             var result = await operation.AsTask(_lifetime.Token).WaitAsync(TimeSpan.FromSeconds(3), _lifetime.Token);

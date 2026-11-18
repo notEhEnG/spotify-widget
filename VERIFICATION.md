@@ -1,7 +1,32 @@
 # Verification — 15 November 2026
 
 Status: **tested locally**, development version `0.2.0`. Not published, deployed or verified by hosted CI.
-Selected portable build: `output/Cadence-cover-preview/Cadence/`. Earlier builds remain preserved.
+Selected portable build: `output/Cadence-player/Cadence/`. Earlier builds remain preserved.
+
+## Compact card and native overflow — 18 November 2026
+
+- `scripts/Build.ps1 -OutputName Cadence-player` passed locked restore, **15 core tests**,
+  portable publish and **59 WPF checks**. Tests cover the 360 × 202 card, 300-pixel minimum,
+  transparent corners, palette changes, two wave layers, pause, seek and reduced motion.
+- `Cadence.exe --verify-drag --output output/Cadence-player/desktop` passed **34 native input
+  checks**. Real mouse and keyboard input exercised drag, resize, seek, demo play/pause,
+  repeat choices, shuffle, local marking, wave and size toggles, and popover focus, dismissal
+  and screen-edge placement. Clip and layout were checked at the current Windows display scale.
+- `Cadence.exe --probe --verify-current-transport --output output/Cadence-player/live` read a
+  live paused Spotify session. Spotify accepted a seek to its current position and an
+  unchanged repeat setting. Spotify declined the redundant pause request. Live next,
+  previous and play/pause transitions were covered in the demo only.
+- Spotify reported shuffle and repeat but no speed control. The backend does not provide
+  a Spotify track URL or a cast selector. The speaker goes to Windows Sound settings. No
+  Windows device selection was performed. Both global shortcut candidates were occupied
+  during the probe. Tray hide and restore passed.
+- The previous settings journal was copied byte for byte. The launchers select the new
+  local build, with no release tag. Multi-monitor transitions and extended performance
+  remain unverified.
+
+Evidence: [design review](design-qa.md), [WPF checks](output/Cadence-player/ui/ui-verification.json),
+[desktop checks](output/Cadence-player/desktop/drag-verification.json),
+[live Spotify probe](output/Cadence-player/live/live-probe.json).
 
 ## Cover-driven playback preview — 18 November 2026
 

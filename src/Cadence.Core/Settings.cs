@@ -7,6 +7,11 @@ public sealed record WidgetSettings
     public string Mode { get; init; } = "Mini";
     public string BackgroundStyle { get; init; } = "Album";
     public bool ShowRemainingTime { get; init; }
+    public bool AnimatedWaveform { get; init; } = true;
+    public string WaveIntensity { get; init; } = "Normal";
+    public bool CompactPlayer { get; init; }
+    public bool StartHidden { get; init; }
+    public string[] MarkedTracks { get; init; } = [];
     public bool AlwaysOnTop { get; init; } = true;
     public bool OnlineLyrics { get; init; }
     public bool AllMediaApps { get; init; }
@@ -23,6 +28,8 @@ public sealed record WidgetSettings
     {
         Mode = Mode is "Lyrics" or "Artwork" or "Mini" ? Mode : "Mini",
         BackgroundStyle = BackgroundStyle is "Glass" or "Album" ? BackgroundStyle : "Album",
+        WaveIntensity = WaveIntensity is "Off" or "Subtle" or "Normal" ? WaveIntensity : "Normal",
+        MarkedTracks = MarkedTracks ?? [],
         Width = double.IsFinite(Width) ? Math.Clamp(Width, 340, MaximumWidth) : 560,
         MiniWidth = double.IsFinite(MiniWidth) ? Math.Clamp(MiniWidth, MinimumMiniWidth, MaximumWidth) : DefaultMiniWidth,
         Left = Left is { } x && double.IsFinite(x) ? x : null,

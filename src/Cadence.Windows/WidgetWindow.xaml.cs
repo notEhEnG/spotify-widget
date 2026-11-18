@@ -55,7 +55,8 @@ public partial class WidgetWindow : Window
     private int _primaryHotkeyError;
     private int _demoCommands;
     private int _timerTicks;
-    private const double MiniHeight = 226;
+    private const double MiniHeight = 202;
+    private const double CompactHeight = 178;
     private Window? _settingsWindow;
     private bool SettingsOpen
     {
@@ -90,7 +91,7 @@ public partial class WidgetWindow : Window
             _settingsWindow.UpdateLayout();
             if (!_verify) NativeGlass.KeepVisible(_settingsWindow);
             SettingsOpened(this, EventArgs.Empty);
-            SettingsButton.Background = new SolidColorBrush(Color.FromArgb(40, 255, 255, 255));
+            MoreButton.Background = new SolidColorBrush(Color.FromArgb(40, 255, 255, 255));
         }
     }
     private readonly List<string> _checks = new();
@@ -105,12 +106,16 @@ public partial class WidgetWindow : Window
         OnlineMenu.IsChecked = _settings.OnlineLyrics;
         AllAppsMenu.IsChecked = _settings.AllMediaApps;
         ReducedMotionMenu.IsChecked = _settings.ReducedMotion;
+        PinMenu.IsChecked = _settings.AlwaysOnTop;
+        StartHiddenMenu.IsChecked = _settings.StartHidden;
+        SyncWaveControls();
         ApplyArtworkAccent(null);
         UpdateTimeDisplayLabel();
         UpdatePin();
         ApplyMode(_settings.Mode, false);
         BuildLyricLines();
         if (_verify || arguments.Contains("--probe")) { ShowActivated = false; Left = -20000; Top = -20000; }
+        else if (!_demo && _settings.StartHidden) ShowActivated = false;
         _tick.Tick += (_, _) => { _timerTicks++; RenderPosition(); };
         _saveTimer.Tick += async (_, _) => { _saveTimer.Stop(); await SaveSettingsAsync(); };
         _media.Changed += snapshot => Dispatcher.BeginInvoke(() => { if (!_disposed) ApplySnapshot(snapshot); });
@@ -142,6 +147,7 @@ public partial class WidgetWindow : Window
         }
         _tick.Start();
         if (_demo) ApplyDemo(); else _media.Start(_settings.AllMediaApps);
+        if (!_demo && !_arguments.Contains("--probe") && _settings.StartHidden) HideWidget();
         if (!_hotkeyRegistered && !_verify && !_arguments.Contains("--probe")) ShortcutLabel.Text = "Restore from the tray icon";
         if (_verify)
         {
@@ -183,23 +189,26 @@ public partial class WidgetWindow : Window
         bool playbackChanged = _snapshot.HasTrack && snapshot.HasTrack && _snapshot.Playing != snapshot.Playing;
         _snapshot = snapshot;
         UpdateTickInterval();
-        _clock.Update(snapshot.Position, snapshot.Duration, snapshot.Playing, _watch.Elapsed.TotalSeconds);
+        _clock.Update(snapshot.Position, snapshot.Duration, snapshot.Playing, _watch.Elapsed.TotalSeconds, snapshot.PlaybackRate);
         TrackTitle.Text = snapshot.HasTrack ? snapshot.Title : "Your music, within reach.";
         TrackTitle.ToolTip = TrackTitle.Text;
         ArtistName.Text = snapshot.HasTrack ? snapshot.Artist : snapshot.Message;
         ArtistName.ToolTip = snapshot.Artist;
         AlbumName.Text = snapshot.Album;
         AlbumName.ToolTip = snapshot.Album;
-        SourceLabel.Text = _demo ? "Demo" : _settings.AllMediaApps && snapshot.HasTrack &&
-            !snapshot.Source.Contains("spotify", StringComparison.OrdinalIgnoreCase) ? "Media" : "Spotify";
+        SourceLabel.Text = _demo ? "Demo playback" : "On this PC";
+        MiniService.Text = snapshot.HasTrack && snapshot.Source.Contains("spotify", StringComparison.OrdinalIgnoreCase) ? "Spotify   " : "";
+        MiniTitle.Text = snapshot.HasTrack ? snapshot.Title : "Waiting for playback";
+        MiniArtist.Text = snapshot.HasTrack && !string.IsNullOrWhiteSpace(snapshot.Artist) ? "  ·  " + snapshot.Artist : "";
+        MiniTrackLine.ToolTip = snapshot.HasTrack ? snapshot.Title + " · " + snapshot.Artist : snapshot.Message;
         PreviousButton.IsEnabled = snapshot.CanPrevious;
         NextButton.IsEnabled = snapshot.CanNext;
         PlayButton.IsEnabled = snapshot.CanToggle;
         ShuffleButton.Visibility = snapshot.ShuffleActive.HasValue ? Visibility.Visible : Visibility.Hidden;
-        if (snapshot.ShuffleActive == true) ShuffleButton.SetResourceReference(BackgroundProperty, "CardAccentSurface");
-        else ShuffleButton.ClearValue(BackgroundProperty);
+        if (snapshot.ShuffleActive == true) ShuffleButton.SetResourceReference(ForegroundProperty, "CardAccentBrush");
+        else ShuffleButton.ClearValue(ForegroundProperty);
         AutomationProperties.SetItemStatus(ShuffleButton, snapshot.ShuffleActive == true ? "On" : "Off");
-        UpdateRepeatControl(snapshot.RepeatMode);
+        UpdateTrackMark();
         ProgressSlider.IsEnabled = snapshot.CanSeek;
         PlayGlyph.Data = Geometry.Parse(snapshot.Playing ? "M7,4 H11 V20 H7 Z M15,4 H19 V20 H15 Z" : "M8,4 L21,12 L8,20 Z");
         if (playbackChanged && !_settings.ReducedMotion && IsVisible)
@@ -339,7 +348,9 @@ public partial class WidgetWindow : Window
         LargeArtBorder.Visibility = artwork ? Visibility.Visible : Visibility.Collapsed;
         ModesBorder.Visibility = Visibility.Collapsed;
         ModesRow.Height = new GridLength(0);
-        SmallArtBorder.Visibility = artwork ? Visibility.Collapsed : Visibility.Visible;
+        SmallArtBorder.Visibility = mini || artwork ? Visibility.Collapsed : Visibility.Visible;
+        ExpandedTrackInfo.Visibility = mini ? Visibility.Collapsed : Visibility.Visible;
+        MiniTrackLine.Visibility = mini ? Visibility.Visible : Visibility.Collapsed;
         LargeArtwork.Clip = new RectangleGeometry(new Rect(0, 0, 250, 250), 18, 18);
         AlbumName.Visibility = mini ? Visibility.Collapsed : Visibility.Visible;
         MiniModeButton.Background = mode == "Mini" ? new SolidColorBrush(Color.FromArgb(36, 255, 255, 255)) : Brushes.Transparent;
@@ -350,7 +361,7 @@ public partial class WidgetWindow : Window
         SettingsLyricsButton.Background = LyricsModeButton.Background;
         MinWidth = mini ? WidgetSettings.MinimumMiniWidth : 340;
         Width = mini ? _settings.MiniWidth : _settings.Width;
-        MinHeight = mini ? MiniHeight : artwork ? 740 : 700;
+        MinHeight = mini ? (_settings.CompactPlayer ? CompactHeight : MiniHeight) : artwork ? 740 : 700;
         Height = MinHeight;
         UpdateDensity();
         UpdateBackdrop();
@@ -365,10 +376,10 @@ public partial class WidgetWindow : Window
         var frame = (Width: ProgressSlider.ActualWidth, Height: ProgressSlider.ActualHeight,
             Position: ProgressSlider.Value, Duration: _clock.Duration);
         const double start = 9;
-        if (_settings.Mode != "Mini" || _settings.ReducedMotion || !_snapshot.HasTrack ||
+        if (_settings.Mode != "Mini" || !WaveEnabled || !_snapshot.HasTrack ||
             frame.Duration <= 0 || frame.Width <= 2 * start || frame.Height <= 4 || frame.Position <= 0)
         {
-            if (_waveFrame is not null) PlaybackWave.Data = null;
+            if (_waveFrame is not null) { PlaybackWave.Data = null; WaveBackLayer.Data = null; }
             _waveFrame = null;
             return;
         }
@@ -378,8 +389,13 @@ public partial class WidgetWindow : Window
         // Align with the centers of the slider thumb at the start and the current position.
         double baseline = frame.Height / 2;
         double played = (frame.Width - 2 * start) * Math.Clamp(frame.Position / frame.Duration, 0, 1);
-        double amplitude = Math.Min(baseline - 1, played / 6);
-        double phase = frame.Position * 5;
+        double amplitude = Math.Min(baseline - 1, played / 6) * (_settings.WaveIntensity == "Subtle" ? 0.55 : 1);
+        double phase = frame.Position * 2.9;
+        WaveBackLayer.Data = BuildWave(start, baseline, played, amplitude, phase + 1.6);
+        PlaybackWave.Data = BuildWave(start, baseline, played, amplitude * 0.78, phase);
+    }
+    private static StreamGeometry BuildWave(double start, double baseline, double played, double amplitude, double phase)
+    {
         var wave = new StreamGeometry();
         using (var path = wave.Open())
         {
@@ -388,36 +404,38 @@ public partial class WidgetWindow : Window
             {
                 double sample = step / 40d;
                 double envelope = Math.Sin(sample * Math.PI);
-                double crest = 0.68 + 0.22 * Math.Sin(sample * played / 30 - phase * 0.65) +
-                    0.11 * Math.Sin(sample * played / 15 + phase * 0.4);
+                double crest = 0.64 + 0.27 * Math.Sin(sample * played / 30 - phase) +
+                    0.09 * Math.Sin(sample * played / 15 + phase * 0.4);
                 path.LineTo(new Point(start + sample * played, baseline - amplitude * envelope * crest), true, false);
             }
         }
         wave.Freeze();
-        PlaybackWave.Data = wave;
+        return wave;
     }
     private void UpdateDensity()
     {
         bool mini = _settings.Mode == "Mini";
-        double artworkSize = mini ? 52 : 90;
-        double artworkRadius = mini ? 10 : 16;
+        bool compact = mini && _settings.CompactPlayer;
+        const double artworkSize = 90;
+        const double artworkRadius = 16;
         SmallArtColumn.Width = new GridLength(_settings.Mode == "Artwork" ? 0 : artworkSize + (mini ? 12 : 22));
         SmallArtBorder.Width = SmallArtBorder.Height = artworkSize;
         SmallArtBorder.CornerRadius = new CornerRadius(artworkRadius);
         AlbumEdge.CornerRadius = SmallArtBorder.CornerRadius;
         SmallArtwork.Clip = new RectangleGeometry(new Rect(0, 0, artworkSize, artworkSize), artworkRadius, artworkRadius);
-        MetadataGrid.Height = mini ? 52 : 94;
-        MetadataGrid.Margin = mini ? new Thickness(0, 10, 0, 4) : new Thickness(0, 20, 0, 18);
+        MetadataGrid.Height = mini ? (compact ? 24 : 32) : 94;
+        MetadataGrid.Margin = mini ? new Thickness(0, compact ? 5 : 8, 0, 3) : new Thickness(0, 20, 0, 18);
+        MiniTrackLine.FontSize = compact ? 13 : 15;
         TrackTitle.FontSize = mini ? 21 : 27;
         ArtistName.FontSize = mini ? 14 : 18;
         ArtistName.Margin = new Thickness(0, mini ? 3 : 6, 0, 0);
-        ContentGrid.Margin = mini ? new Thickness(16, 5, 16, 10) : new Thickness(26, 9, 26, 19);
-        HeaderRow.Height = new GridLength(mini ? 34 : 44);
+        ContentGrid.Margin = mini ? new Thickness(18, 5, 18, 10) : new Thickness(26, 9, 26, 19);
+        HeaderRow.Height = new GridLength(mini ? (compact ? 28 : 34) : 44);
         HeaderTint.Height = ContentGrid.Margin.Top + HeaderRow.Height.Value;
         UpdateControlsWidth();
-        PreviousButton.Width = NextButton.Width = PreviousButton.Height = NextButton.Height = mini ? 39 : 56;
+        PreviousButton.Width = NextButton.Width = PreviousButton.Height = NextButton.Height = mini ? (compact ? 32 : 37) : 44;
         PreviousGlyph.FontSize = NextGlyph.FontSize = mini ? 21 : 29;
-        PlayButton.Width = PlayButton.Height = mini ? 50 : 70;
+        PlayButton.Width = PlayButton.Height = mini ? (compact ? 39 : 46) : 52;
         PlayGlyphBox.Width = PlayGlyphBox.Height = mini ? 22 : 26;
         Grid.SetRow(TimelineGrid, mini ? 4 : 5);
         Grid.SetRow(ControlsPanel, mini ? 5 : 4);
@@ -426,11 +444,11 @@ public partial class WidgetWindow : Window
         ElapsedText.FontSize = DurationText.FontSize = mini ? 11 : 13;
     }
     private void UpdateControlsWidth() =>
-        ControlsPanel.Width = _settings.Mode == "Mini" ? 260 : Math.Min(390, Width - 54);
+        ControlsPanel.Width = _settings.Mode == "Mini" ? Math.Min(280, Width - 38) : Math.Min(390, Width - 54);
     private void SurfaceSizeChanged(object sender, SizeChangedEventArgs e)
     {
         var surface = (FrameworkElement)sender;
-        surface.Clip = new RectangleGeometry(new Rect(e.NewSize), 23, 23);
+        surface.Clip = new RectangleGeometry(new Rect(e.NewSize), 25, 25);
     }
     private void ResizeCornerDragged(object sender, DragDeltaEventArgs e)
     {
@@ -440,17 +458,16 @@ public partial class WidgetWindow : Window
     private void BackgroundClicked(object sender, RoutedEventArgs e)
     {
         if ((sender as FrameworkElement)?.Tag is not string style) return;
-        _settings = _settings with { BackgroundStyle = style };
-        UpdateBackdrop(); ScheduleSave();
+        SetBackground(style);
     }
     private void UpdateBackdrop()
     {
         BackdropArtwork.Visibility = _settings.BackgroundStyle == "Album" && BackdropArtwork.Source is not null ? Visibility.Visible : Visibility.Collapsed;
         bool miniArtwork = _settings.Mode == "Mini" && BackdropArtwork.Visibility == Visibility.Visible;
         BackdropArtwork.Opacity = miniArtwork ? 0.86 : 0.42;
-        if (BackdropArtwork.Effect is BlurEffect blur) blur.Radius = miniArtwork ? 4 : 38;
+        if (BackdropArtwork.Effect is BlurEffect blur) blur.Radius = miniArtwork ? (_settings.ReducedMotion ? 0 : 24) : 38;
         ArtworkShade.Background = miniArtwork
-            ? new LinearGradientBrush(Color.FromArgb(174, 15, 21, 28), Color.FromArgb(222, 9, 13, 20), 90)
+            ? new LinearGradientBrush(Color.FromArgb(157, 15, 17, 26), Color.FromArgb(220, 14, 15, 23), 90)
             : new SolidColorBrush(Color.FromArgb(102, 16, 23, 32));
         BackgroundGlassButton.Background = _settings.BackgroundStyle == "Glass" ? new SolidColorBrush(Color.FromArgb(40, 255, 255, 255)) : Brushes.Transparent;
         BackgroundAlbumButton.Background = _settings.BackgroundStyle == "Album" ? new SolidColorBrush(Color.FromArgb(40, 255, 255, 255)) : Brushes.Transparent;
@@ -461,23 +478,7 @@ public partial class WidgetWindow : Window
         Resources["CardAccentColor"] = color;
         Resources["CardAccentHighlight"] = ArtworkPalette.Blend(color, Colors.White, 0.55);
         Resources["CardAccentBrush"] = new SolidColorBrush(color);
-        Resources["CardAccentSurface"] = new SolidColorBrush(ArtworkPalette.Blend(Color.FromRgb(20, 33, 51), color, 0.22));
-    }
-    private void UpdateRepeatControl(MediaPlaybackAutoRepeatMode? mode)
-    {
-        RepeatButton.Visibility = mode.HasValue ? Visibility.Visible : Visibility.Hidden;
-        RepeatOneLabel.Visibility = mode == MediaPlaybackAutoRepeatMode.Track ? Visibility.Visible : Visibility.Collapsed;
-        if (mode is MediaPlaybackAutoRepeatMode.List or MediaPlaybackAutoRepeatMode.Track)
-            RepeatButton.SetResourceReference(BackgroundProperty, "CardAccentSurface");
-        else RepeatButton.ClearValue(BackgroundProperty);
-        string status = mode switch
-        {
-            MediaPlaybackAutoRepeatMode.Track => "Repeat one",
-            MediaPlaybackAutoRepeatMode.List => "Repeat all",
-            _ => "Repeat off"
-        };
-        RepeatButton.ToolTip = status + " · click to change";
-        AutomationProperties.SetItemStatus(RepeatButton, status);
+        Resources["CardPlayheadGlowOpacity"] = _settings.ReducedMotion ? 0d : 0.44;
     }
     private void ToggleTimeDisplay(object sender, RoutedEventArgs e)
     {
@@ -500,6 +501,7 @@ public partial class WidgetWindow : Window
     private void UpdatePin()
     {
         PinButton.Content = "\uE718";
+        PinMenu.IsChecked = _settings.AlwaysOnTop;
         PinButton.Background = _settings.AlwaysOnTop ? new SolidColorBrush(Color.FromArgb(55, 155, 239, 181)) : Brushes.Transparent;
         PinButton.Foreground = _settings.AlwaysOnTop ? (Brush)FindResource("AccentBrush") : (Brush)FindResource("MutedBrush");
     }
@@ -512,13 +514,13 @@ public partial class WidgetWindow : Window
         SettingsOpen = true;
     }
     private void CloseSettings(object sender, RoutedEventArgs e) => SettingsOpen = false;
-    private void SettingsClosed(object? sender, EventArgs e) { SettingsButton.Background = Brushes.Transparent; }
+    private void SettingsClosed(object? sender, EventArgs e) { MoreButton.Background = Brushes.Transparent; }
     private void SettingsOpened(object? sender, EventArgs e)
     {
         SettingsPanel.MoveFocus(new TraversalRequest(FocusNavigationDirection.First));
         if (!_settings.ReducedMotion) SettingsPanel.BeginAnimation(OpacityProperty, new DoubleAnimation(0.9, 1, TimeSpan.FromMilliseconds(120)));
     }
-    private void SettingsKeyDown(object sender, KeyEventArgs e) { if (e.Key == Key.Escape) { SettingsOpen = false; SettingsButton.Focus(); e.Handled = true; } }
+    private void SettingsKeyDown(object sender, KeyEventArgs e) { if (e.Key == Key.Escape) { SettingsOpen = false; MoreButton.Focus(); e.Handled = true; } }
     private void OnlineChanged(object sender, RoutedEventArgs e)
     {
         _settings = _settings with { OnlineLyrics = OnlineMenu.IsChecked == true };
@@ -532,10 +534,15 @@ public partial class WidgetWindow : Window
     private TrackIdentity CurrentTrack() => new(_snapshot.Title, _snapshot.Artist, _snapshot.Album, _snapshot.Duration);
     private void AllAppsChanged(object sender, RoutedEventArgs e) { _settings = _settings with { AllMediaApps = AllAppsMenu.IsChecked == true }; if (!_demo) _media.SetAllMedia(_settings.AllMediaApps); ScheduleSave(); }
     private void ReducedMotionChanged(object sender, RoutedEventArgs e)
+        => SetReducedEffects(ReducedMotionMenu.IsChecked == true);
+    private void SetReducedEffects(bool reduced)
     {
-        _settings = _settings with { ReducedMotion = ReducedMotionMenu.IsChecked == true };
+        _settings = _settings with { ReducedMotion = reduced };
+        Resources["CardPlayheadGlowOpacity"] = reduced ? 0d : 0.44;
+        ReducedMotionMenu.IsChecked = reduced;
         UpdateTickInterval();
         if (_settings.ReducedMotion) { SmallArtwork.BeginAnimation(OpacityProperty, null); LargeArtwork.BeginAnimation(OpacityProperty, null); PlayGlyph.BeginAnimation(OpacityProperty, null); SyncedLines.RenderTransform = Transform.Identity; }
+        UpdateBackdrop();
         RenderPlaybackWave();
         ScheduleSave();
     }
@@ -543,7 +550,7 @@ public partial class WidgetWindow : Window
     private void OffsetLater(object sender, RoutedEventArgs e) => AdjustOffset(0.5);
     private void UpdateTickInterval()
     {
-        double interval = _settings.ReducedMotion ? 200 : _settings.Mode == "Mini" && _snapshot.Playing ? 1000d / 60 : 33;
+        double interval = _settings.ReducedMotion ? 200 : _settings.Mode == "Mini" && _snapshot.Playing && WaveEnabled ? 1000d / 60 : 33;
         var cadence = TimeSpan.FromMilliseconds(interval);
         if (_tick.Interval != cadence) _tick.Interval = cadence;
     }
@@ -561,8 +568,10 @@ public partial class WidgetWindow : Window
                 if (command == "seek") ApplySnapshot(_snapshot with { Position = seconds });
                 if (command == "shuffle" && _snapshot.ShuffleActive is bool active)
                     ApplySnapshot(_snapshot with { ShuffleActive = !active, Position = _clock.Position(_watch.Elapsed.TotalSeconds) });
-                if (command == "repeat" && _snapshot.RepeatMode is MediaPlaybackAutoRepeatMode repeat)
-                    ApplySnapshot(_snapshot with { RepeatMode = MediaSnapshot.NextRepeat(repeat), Position = _clock.Position(_watch.Elapsed.TotalSeconds) });
+                if (command == "repeat" && _snapshot.RepeatMode.HasValue)
+                    ApplySnapshot(_snapshot with { RepeatMode = (MediaPlaybackAutoRepeatMode)(int)seconds, Position = _clock.Position(_watch.Elapsed.TotalSeconds) });
+                if (command == "rate" && _snapshot.CanSetRate)
+                    ApplySnapshot(_snapshot with { PlaybackRate = seconds, Position = _clock.Position(_watch.Elapsed.TotalSeconds) });
             }
             else if (!await _media.CommandAsync(command, seconds)) ShowNotice("The media app didn’t accept that control. Try again.");
         }
@@ -572,7 +581,6 @@ public partial class WidgetWindow : Window
     private async void NextClicked(object sender, RoutedEventArgs e) => await SendCommandAsync("next");
     private async void PreviousClicked(object sender, RoutedEventArgs e) => await SendCommandAsync("previous");
     private async void ShuffleClicked(object sender, RoutedEventArgs e) => await SendCommandAsync("shuffle");
-    private async void RepeatClicked(object sender, RoutedEventArgs e) => await SendCommandAsync("repeat");
     private void SeekStarted(object sender, MouseButtonEventArgs e)
     {
         if (!_snapshot.CanSeek || !ProgressSlider.CaptureMouse()) return;
@@ -612,7 +620,13 @@ public partial class WidgetWindow : Window
     }
     private async void WindowKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape) { if (SettingsOpen) SettingsOpen = false; else HideWidget(); e.Handled = true; }
+        if (e.Key == Key.Escape)
+        {
+            if (_overflowWindow is not null) CloseOverflow(true);
+            else if (SettingsOpen) SettingsOpen = false;
+            else HideWidget();
+            e.Handled = true;
+        }
         else if (e.Key == Key.Space && Keyboard.FocusedElement is not Slider && Keyboard.FocusedElement is not System.Windows.Controls.Primitives.ButtonBase && _snapshot.CanToggle) { await SendCommandAsync("toggle"); e.Handled = true; }
         else if (e.Key == Key.L && Keyboard.Modifiers == ModifierKeys.Control) { ApplyMode("Lyrics"); e.Handled = true; }
     }
@@ -651,7 +665,11 @@ public partial class WidgetWindow : Window
         return false;
     }
     private void HideClicked(object sender, RoutedEventArgs e) => HideWidget();
-    private void HideWidget() { SettingsOpen = false; _lyricRequest?.Cancel(); Hide(); _tick.Stop(); }
+    private void HideWidget()
+    {
+        CloseOverflow(false);
+        SettingsOpen = false; _lyricRequest?.Cancel(); Hide(); _tick.Stop();
+    }
     private void RestoreWidget()
     {
         Show(); if (!_verify && !_arguments.Contains("--probe")) { KeepOnScreen(); Activate(); } _tick.Start();
@@ -771,7 +789,7 @@ public partial class WidgetWindow : Window
         Require(DurationText.TransformToAncestor(this).Transform(new Point(0, DurationText.ActualHeight)).Y <= ActualHeight - 10, "Artwork timeline remains inside window");
         ApplyMode("Mini"); await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Render);
         Screenshot(directory, "03-mini");
-        Require(ActualWidth == WidgetSettings.DefaultMiniWidth && ActualHeight == MiniHeight && !LyricsArea.IsVisible && !LargeArtBorder.IsVisible, "Mini renders at 360 × 226 with larger views folded away");
+        Require(ActualWidth == WidgetSettings.DefaultMiniWidth && ActualHeight == MiniHeight && !LyricsArea.IsVisible && !SmallArtBorder.IsVisible && MiniTrackLine.IsVisible, "Mini renders at 360 × 202 with centered metadata and no foreground cover");
         Require(AllowsTransparency && ResizeMode == ResizeMode.NoResize && SourceLabel.IsVisible, "Mini uses a transparent window, a text-only header, and an inset resize target");
         Require(DurationText.TransformToAncestor(this).Transform(new Point(0, DurationText.ActualHeight)).Y <= ActualHeight - 10, "Mini timeline remains inside window");
         Require(PlayButton.TransformToAncestor(this).Transform(new Point(0, PlayButton.ActualHeight)).Y <= ActualHeight - 10, "Mini transport controls fit below the timeline");
@@ -801,7 +819,7 @@ public partial class WidgetWindow : Window
         RenderPosition();
         var firstWave = PlaybackWave.Data;
         await Task.Delay(120);
-        Require(firstWave is not null && PlaybackWave.Data is not null && !ReferenceEquals(firstWave, PlaybackWave.Data),
+        Require(firstWave is not null && PlaybackWave.Data is not null && WaveBackLayer.Data is not null && !ReferenceEquals(firstWave, PlaybackWave.Data),
             "Seek wave advances while playback runs");
         ApplySnapshot(_snapshot with { Playing = false, Position = ProgressSlider.Value });
         var pausedWave = PlaybackWave.Data;
@@ -810,7 +828,7 @@ public partial class WidgetWindow : Window
         ApplySnapshot(_snapshot with { Playing = true });
         _settings = _settings with { ReducedMotion = true };
         RenderPosition();
-        Require(PlaybackWave.Data is null, "Reduced motion uses the regular seek track");
+        Require(PlaybackWave.Data is null && WaveBackLayer.Data is null, "Reduced motion uses the regular seek track");
         _settings = _settings with { ReducedMotion = false };
         Require(StatusText.Visibility == Visibility.Collapsed && string.IsNullOrEmpty(StatusText.Text), "Playback and shortcut footer removed");
         Require(BackdropArtwork.IsVisible && ReferenceEquals(BackdropArtwork.Source, SmallArtwork.Source), "Background reuses current Spotify artwork");
@@ -821,7 +839,7 @@ public partial class WidgetWindow : Window
         Require(BackdropArtwork.IsVisible, "Album background restores wallpaper");
         Width = WidgetSettings.MinimumMiniWidth; await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Render);
         Screenshot(directory, "07-mini-narrow");
-        Require(SourceLabel.IsVisible && SmallArtBorder.Width == 52 && Math.Abs(NextButton.ActualWidth - 39) < 1,
+        Require(SourceLabel.IsVisible && MiniTrackLine.IsVisible && Math.Abs(NextButton.ActualWidth - 37) < 1,
             "Minimum-width Mini retains track artwork, header and playback controls at the current DPI");
         Require(DurationText.TransformToAncestor(this).Transform(new Point(0, DurationText.ActualHeight)).Y < ActualHeight - 10, "Narrow mini timeline remains visible");
         ApplyMode("Artwork");
@@ -858,14 +876,14 @@ public partial class WidgetWindow : Window
         Require(!PlayButton.IsEnabled && !NextButton.IsEnabled && !ProgressSlider.IsEnabled, "No-session controls disabled");
         Require(SmallArtwork.Source is null && LargeArtwork.Source is null && BackdropArtwork.Source is null && !BackdropArtwork.IsVisible, "Stale artwork and wallpaper cleared on disconnect");
         Require((Color)Resources["CardAccentColor"] == ArtworkPalette.DefaultAccent &&
-            RepeatButton.Visibility == Visibility.Hidden && ShuffleButton.Visibility == Visibility.Hidden,
+            !MarkButton.IsEnabled && ShuffleButton.Visibility == Visibility.Hidden,
             "Disconnect clears the old artwork colour and hides unavailable controls");
         Require(_document is null, "Stale lyrics cleared on track change");
         ApplyDemo(); _settings = _settings with { ReducedMotion = true }; _activeLine = int.MinValue; RenderPosition();
         Require(_demoCommands == 3, "All verification commands stay in the fake provider");
         Require(!_settings.OnlineLyrics, "Online lyrics off by default");
         Require(!FindButtonParent(new System.Windows.Documents.Run("Header text")), "Header drag accepts non-visual text content");
-        foreach (var button in new[] { PlayButton, NextButton, PreviousButton, HideButton, SettingsButton, PinButton })
+        foreach (var button in new[] { PlayButton, NextButton, PreviousButton, HideButton, MoreButton, PinButton, MarkButton, OutputButton })
             Require(!string.IsNullOrWhiteSpace(AutomationProperties.GetName(button)), "Accessible button: " + button.Name);
         Require(StatusText.Visibility == Visibility.Collapsed, "Routine status footer stays hidden");
         Require(ElapsedText.TransformToAncestor(this).Transform(new Point(0, 0)).Y < ActualHeight, "Progress remains visible");
@@ -877,6 +895,16 @@ public partial class WidgetWindow : Window
         string directory = VerificationDirectory();
         for (int i = 0; i < 16 && !_snapshot.HasTrack; i++) await Task.Delay(500);
         if (_snapshot.HasTrack) await Task.Delay(500); // Allow asynchronous artwork to complete after text.
+        bool? liveStateCommandAccepted = null;
+        bool? livePositionCommandAccepted = null, liveRepeatCommandAccepted = null;
+        if (_arguments.Contains("--verify-current-transport") && _snapshot.HasTrack)
+        {
+            liveStateCommandAccepted = await _media.CommandAsync("confirm-current-state");
+            if (!_snapshot.Playing && _snapshot.CanSeek)
+                livePositionCommandAccepted = await _media.CommandAsync("confirm-current-position");
+            if (_snapshot.RepeatMode.HasValue)
+                liveRepeatCommandAccepted = await _media.CommandAsync("confirm-current-repeat");
+        }
         RegisterShortcut();
         CreateTray();
         bool trayVisible = _tray?.Visible == true;
@@ -902,7 +930,9 @@ public partial class WidgetWindow : Window
             _snapshot.Playing, _snapshot.CanToggle, _snapshot.CanNext, _snapshot.CanPrevious, _snapshot.CanSeek,
             shuffleAvailable = _snapshot.ShuffleActive.HasValue,
             repeatAvailable = _snapshot.RepeatMode.HasValue,
-            message = _snapshot.Message, liveCommandsSent = 0, networkLyricsRequestsSent = 0,
+            playbackSpeedAvailable = _snapshot.CanSetRate,
+            message = _snapshot.Message, liveStateCommandAccepted, livePositionCommandAccepted, liveRepeatCommandAccepted,
+            networkLyricsRequestsSent = 0,
             trayVisible, trayHideWorked, hiddenTimerStopped, trayRestoreWorked,
             hotkeyRegistered = _hotkeyRegistered, hotkeyLabel = _hotkeyLabel, primaryHotkeyError = _primaryHotkeyError, hotkeyHideWorked, hotkeyRestoreWorked,
             workingSetMiB = Math.Round(Process.GetCurrentProcess().WorkingSet64 / 1048576d, 1) }, new JsonSerializerOptions { WriteIndented = true }));
@@ -914,8 +944,8 @@ public partial class WidgetWindow : Window
         ApplyMode("Mini"); Width = WidgetSettings.DefaultMiniWidth;
         Left = SystemParameters.WorkArea.Left + 70; Top = SystemParameters.WorkArea.Top + 70;
         Activate(); Topmost = true; await Task.Delay(500);
-        Require(await DesktopDragProbe.DragAsync(this, SmallArtwork), "Actual mouse drag moves Mini window from album artwork " + DesktopDragProbe.LastDrag);
-        Require(await DesktopDragProbe.DragAsync(this, TrackTitle), "Actual mouse drag moves Mini window from track title");
+        Require(await DesktopDragProbe.DragAsync(this, MiniTrackLine), "Actual mouse drag moves Mini window from track text " + DesktopDragProbe.LastDrag);
+        Require(await DesktopDragProbe.DragAsync(this, SourceLabel), "Actual mouse drag moves Mini window from header");
         Require(await DesktopDragProbe.DragAsync(this, GlassSurface, 0.96, 0.48), "Actual mouse drag moves Mini window from empty glass");
         Require(await DesktopDragProbe.DragAsync(this, ResizeCorner, resize: true), "Actual mouse drag resizes Mini from inside its rounded corner");
         await DesktopDragProbe.ClickAsync(ProgressSlider);
@@ -930,11 +960,42 @@ public partial class WidgetWindow : Window
         Require(_snapshot.Playing, "Actual play button resumes the demo");
         await DesktopDragProbe.ClickAsync(ShuffleButton);
         Require(_snapshot.ShuffleActive == true, "Actual shuffle button toggles the demo's shuffle state");
-        foreach (var repeat in new[] { MediaPlaybackAutoRepeatMode.List, MediaPlaybackAutoRepeatMode.Track, MediaPlaybackAutoRepeatMode.None })
+        foreach (var (repeat, label) in new[] { (MediaPlaybackAutoRepeatMode.List, "All"), (MediaPlaybackAutoRepeatMode.Track, "One"), (MediaPlaybackAutoRepeatMode.None, "Off") })
         {
-            await DesktopDragProbe.ClickAsync(RepeatButton);
-            Require(_snapshot.RepeatMode == repeat, "Actual repeat button cycles to " + repeat);
+            await OpenMenuForTestAsync();
+            var repeatRow = _overflowRows.Single(row => row.Label.StartsWith("Repeat:", StringComparison.Ordinal)).Control;
+            await DesktopDragProbe.ClickAsync(repeatRow);
+            Require(_overflowRows.Any(row => row.Label == "Back"), "Repeat submenu opens for " + label + " " + DesktopDragProbe.LastClick);
+            await DesktopDragProbe.ClickAsync(_overflowRows.Single(row => row.Label == label).Control);
+            Require(_snapshot.RepeatMode == repeat && _overflowWindow is null, "Actual menu repeat selection changes to " + repeat);
         }
+        await DesktopDragProbe.ClickAsync(MarkButton);
+        Require(MarkKey is { } key && _settings.MarkedTracks.Contains(key), "Checkmark adds a local track mark");
+        await DesktopDragProbe.ClickAsync(MarkButton);
+        Require(_settings.MarkedTracks.Length == 0, "Checkmark removes the local track mark");
+        await ClickMenuRowForTestAsync("Animated waveform");
+        Require(!WaveEnabled && PlaybackWave.Data is null, "Overflow toggles the visible wave off");
+        await ClickMenuRowForTestAsync("Animated waveform");
+        Require(WaveEnabled && PlaybackWave.Data is not null, "Overflow restores the visible wave");
+        await ClickMenuRowForTestAsync("Compact player");
+        Require(_settings.CompactPlayer && Math.Abs(ActualHeight - CompactHeight) < 1, "Compact player makes the card shorter");
+        Screenshot(directory, "compact");
+        await ClickMenuRowForTestAsync("Compact player");
+        Require(!_settings.CompactPlayer && Math.Abs(ActualHeight - MiniHeight) < 1, "Compact player restores standard size");
+        var work = SystemParameters.WorkArea;
+        Left = work.Right - Width - 10; Top = work.Bottom - Height - 10;
+        var keyboardMenu = await OpenMenuForTestAsync();
+        var menuPanel = (FrameworkElement)keyboardMenu.Content;
+        DesktopDragProbe.CaptureWindow(menuPanel, Path.Combine(directory, "overflow.png"));
+        Require(NativeGlass.IsInsideWorkArea(menuPanel), "Overflow stays within the current monitor work area");
+        await DesktopDragProbe.PressKeyAsync(0x28);
+        Require(_overflowRows.Count > 1 && _overflowRows[1].Control.IsKeyboardFocused, "Down arrow moves through the overflow menu");
+        await DesktopDragProbe.PressKeyAsync(0x1B);
+        Require(_overflowWindow is null && MoreButton.IsKeyboardFocused, "Escape closes overflow and returns focus to the trigger");
+        await OpenMenuForTestAsync();
+        await DesktopDragProbe.ClickAsync(SourceLabel);
+        Require(_overflowWindow is null, "Clicking outside dismisses the overflow");
+        Left = work.Left + 70; Top = work.Top + 70;
         await DesktopDragProbe.ClickAsync(TimeDisplayButton);
         Require(_settings.ShowRemainingTime && DurationText.Text.StartsWith('−'), "Actual time label switches to remaining time");
         await DesktopDragProbe.ClickAsync(TimeDisplayButton);
@@ -943,8 +1004,8 @@ public partial class WidgetWindow : Window
         Require(!Topmost, "Actual pin button turns off always-on-top");
         await DesktopDragProbe.ClickAsync(PinButton);
         Require(Topmost, "Actual pin button restores always-on-top");
-        await DesktopDragProbe.ClickAsync(SettingsButton);
-        Require(SettingsOpen, "Actual gear click opens settings");
+        await ClickMenuRowForTestAsync("Settings");
+        Require(SettingsOpen, "Actual overflow Settings click opens the settings dialog");
         DesktopDragProbe.CaptureWindow(SettingsPanel, Path.Combine(directory, "desktop-settings.png"));
         await DesktopDragProbe.ClickAsync(BackgroundGlassButton);
         Require(_settings.BackgroundStyle == "Glass" && !BackdropArtwork.IsVisible, $"Actual settings click selects Glass (style={_settings.BackgroundStyle}, open={SettingsOpen}, visible={BackdropArtwork.IsVisible}, {DesktopDragProbe.LastClick})");
@@ -964,6 +1025,17 @@ public partial class WidgetWindow : Window
         RestoreWidget();
         await File.WriteAllTextAsync(Path.Combine(directory, "drag-verification.json"), JsonSerializer.Serialize(new { status = "PASS", checks = _checks, transparentWindow = AllowsTransparency, liveSpotifyCommandsSent = 0, networkLyricsRequestsSent = 0 }, new JsonSerializerOptions { WriteIndented = true }));
         await QuitAsync();
+    }
+    private async Task<Window> OpenMenuForTestAsync()
+    {
+        await DesktopDragProbe.ClickAsync(MoreButton);
+        return _overflowWindow is { IsVisible: true } menu
+            ? menu : throw new InvalidOperationException("The overflow menu did not open. " + DesktopDragProbe.LastClick);
+    }
+    private async Task ClickMenuRowForTestAsync(string label)
+    {
+        await OpenMenuForTestAsync();
+        await DesktopDragProbe.ClickAsync(_overflowRows.Single(row => row.Label == label).Control);
     }
     private void WriteVerificationFailure(Exception error)
     {

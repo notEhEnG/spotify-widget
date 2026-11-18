@@ -81,10 +81,20 @@ internal static class DesktopDragProbe
         var input = new Input { Type = 0, Mouse = new MouseInput { Flags = flags } };
         if (SendInput(1, new[] { input }, Marshal.SizeOf<Input>()) != 1) throw new InvalidOperationException("Windows rejected the drag probe mouse input.");
     }
+    public static async Task PressKeyAsync(ushort key)
+    {
+        var down = new Input { Type = 1, Keyboard = new KeyboardInput { Key = key } };
+        var up = new Input { Type = 1, Keyboard = new KeyboardInput { Key = key, Flags = 2 } };
+        if (SendInput(2, new[] { down, up }, Marshal.SizeOf<Input>()) != 2)
+            throw new InvalidOperationException("Windows rejected the demo keyboard input.");
+        await Task.Delay(110);
+    }
     [StructLayout(LayoutKind.Sequential)] private struct PointInt { public int X, Y; }
     [StructLayout(LayoutKind.Sequential)] private struct RectangleInt { public int Left, Top, Right, Bottom; }
     [StructLayout(LayoutKind.Sequential)] private struct MouseInput { public int X, Y; public uint Data, Flags, Time; public UIntPtr Extra; }
-    [StructLayout(LayoutKind.Explicit, Size = 40)] private struct Input { [FieldOffset(0)] public uint Type; [FieldOffset(8)] public MouseInput Mouse; }
+    [StructLayout(LayoutKind.Sequential)] private struct KeyboardInput { public ushort Key, Scan; public uint Flags, Time; public UIntPtr Extra; }
+    [StructLayout(LayoutKind.Explicit, Size = 40)] private struct Input
+    { [FieldOffset(0)] public uint Type; [FieldOffset(8)] public MouseInput Mouse; [FieldOffset(8)] public KeyboardInput Keyboard; }
     [DllImport("user32.dll", EntryPoint = "GetPhysicalCursorPos")] private static extern bool GetCursorPos(out PointInt point);
     [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr hwnd, out RectangleInt rectangle);
     [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(PointInt point);

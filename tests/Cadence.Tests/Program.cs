@@ -137,6 +137,10 @@ await Check("Settings preserve earlier values and recover from partial final wri
     Assert(new WidgetSettings { BackgroundStyle = "invalid" }.Sanitize().BackgroundStyle == "Album", "background preference sanitized");
     await journal.SaveAsync(new() { BackgroundStyle = "Glass", ReducedMotion = true, ShowRemainingTime = true });
     Assert(journal.Load() is { BackgroundStyle: "Glass", ReducedMotion: true, ShowRemainingTime: true }, "appearance and time display preferences persist without losing earlier rows");
+    await journal.SaveAsync(new() { WaveIntensity = "Subtle", CompactPlayer = true, AnimatedWaveform = false, StartHidden = true, MarkedTracks = ["demo"] });
+    Assert(journal.Load() is { WaveIntensity: "Subtle", CompactPlayer: true, AnimatedWaveform: false, StartHidden: true, MarkedTracks: ["demo"] },
+        "overflow and startup preferences survive reload");
+    Assert(new WidgetSettings { WaveIntensity = "invalid" }.Sanitize().WaveIntensity == "Normal", "unknown wave intensity falls back");
 });
 
 Console.WriteLine($"RESULT: {passed} passed, {failed} failed. No network or live playback commands used.");

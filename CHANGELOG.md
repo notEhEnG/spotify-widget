@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Restyle Mini as a 360 × 202 dark artwork card with centered track information, two overlapping
+  album-coloured wave layers and a 178-high compact setting.
+- Add a three-dot popover for repeat, shuffle, restart, appearance, pinning, copy, settings
+  and hide. Show speed controls when the current Windows media session supports them.
+- Add a local track mark and a shortcut to Windows sound output settings. Persist the mark,
+  size, waveform intensity and start-hidden preference in the settings journal.
+
 - Give Mini stronger cover and title hierarchy, a dark layered surface and a centered
   play button. Use a cover-derived accent for the wave, playhead, status dot and play ring.
 - Add repeat off/all/one where the active session supports it. Click the right time label
