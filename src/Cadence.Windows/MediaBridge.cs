@@ -3,6 +3,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Channels;
 using System.Threading.Tasks;
+using Windows.Media;
 using Windows.Media.Control;
 using Windows.Storage.Streams;
 
@@ -13,6 +14,13 @@ public sealed record MediaSnapshot(string Title, string Artist, string Album, st
 {
     public bool HasTrack => !string.IsNullOrWhiteSpace(Title);
     public bool? ShuffleActive { get; init; }
+    public MediaPlaybackAutoRepeatMode? RepeatMode { get; init; }
+    public static MediaPlaybackAutoRepeatMode NextRepeat(MediaPlaybackAutoRepeatMode mode) => mode switch
+    {
+        MediaPlaybackAutoRepeatMode.None => MediaPlaybackAutoRepeatMode.List,
+        MediaPlaybackAutoRepeatMode.List => MediaPlaybackAutoRepeatMode.Track,
+        _ => MediaPlaybackAutoRepeatMode.None
+    };
     public static MediaSnapshot Empty(string message) => new("", "", "", "", 0, 0, false, false, false, false, false, null, message);
 }
 
@@ -167,7 +175,8 @@ public sealed class MediaBridge : IAsyncDisposable
         _last = _last with { Position = Math.Clamp(position, 0, duration), Duration = duration, Playing = playing,
             CanToggle = info.Controls.IsPlayPauseToggleEnabled || (playing ? info.Controls.IsPauseEnabled : info.Controls.IsPlayEnabled), CanNext = info.Controls.IsNextEnabled,
             CanPrevious = info.Controls.IsPreviousEnabled, CanSeek = info.Controls.IsPlaybackPositionEnabled && duration > 0,
-            ShuffleActive = info.Controls.IsShuffleEnabled ? info.IsShuffleActive : null, Message = "" };
+            ShuffleActive = info.Controls.IsShuffleEnabled ? info.IsShuffleActive : null,
+            RepeatMode = info.Controls.IsRepeatEnabled ? info.AutoRepeatMode : null, Message = "" };
         Changed?.Invoke(_last);
     }
     public async Task<bool> CommandAsync(string command, double seconds = 0)
@@ -185,6 +194,8 @@ public sealed class MediaBridge : IAsyncDisposable
                 "next" => session.TrySkipNextAsync(),
                 "previous" => session.TrySkipPreviousAsync(),
                 "shuffle" when playback.Controls.IsShuffleEnabled && playback.IsShuffleActive is bool active => session.TryChangeShuffleActiveAsync(!active),
+                "repeat" when playback.Controls.IsRepeatEnabled && playback.AutoRepeatMode is MediaPlaybackAutoRepeatMode mode =>
+                    session.TryChangeAutoRepeatModeAsync(MediaSnapshot.NextRepeat(mode)),
                 "seek" => session.TryChangePlaybackPositionAsync(TimeSpan.FromSeconds(Math.Clamp(seconds, 0, _last.Duration)).Ticks),
                 _ => throw new ArgumentException("Unknown playback command", nameof(command))
             };

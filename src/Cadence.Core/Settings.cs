@@ -6,6 +6,7 @@ public sealed record WidgetSettings
 {
     public string Mode { get; init; } = "Mini";
     public string BackgroundStyle { get; init; } = "Album";
+    public bool ShowRemainingTime { get; init; }
     public bool AlwaysOnTop { get; init; } = true;
     public bool OnlineLyrics { get; init; }
     public bool AllMediaApps { get; init; }

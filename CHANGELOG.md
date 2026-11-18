@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Give Mini stronger cover and title hierarchy, a dark layered surface and a centered
+  play button. Use a cover-derived accent for the wave, playhead, status dot and play ring.
+- Add repeat off/all/one where the active session supports it. Click the right time label
+  to switch between duration and remaining time. The selection survives a restart.
+
 - Shrink Mini to 360 × 206 with transparent rounded corners, a text-only header, and a clearer
   album background. Keep pin, settings, hide, transport controls and inset mouse resizing.
 - Put the cyan seek track above circular transport controls and animate a smooth wave along played progress.

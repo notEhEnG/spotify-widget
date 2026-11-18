@@ -1,7 +1,27 @@
 # Verification — 15 November 2026
 
 Status: **tested locally**, development version `0.2.0`. Not published, deployed or verified by hosted CI.
-Selected portable build: `output/Cadence-wave/Cadence/`. Earlier builds remain preserved.
+Selected portable build: `output/Cadence-cover-preview/Cadence/`. Earlier builds remain preserved.
+
+## Cover-driven playback preview — 18 November 2026
+
+- `scripts/Build.ps1 -OutputName Cadence-cover-preview` passed locked restore, 15 core tests,
+  portable publish and 57 WPF checks. These include a warm cover replacing the original,
+  the wave taking the new colour, disconnect fallback, and transparent corners at 360 × 226.
+- `Cadence.exe --verify-drag --output output/Cadence-cover-preview/desktop` passed 21 real-mouse
+  checks. These include Repeat all, Repeat one, Repeat off and both time display modes.
+  The first build's exact 39-pixel control assertion was amended to allow subpixel rounding at
+  the current display scale. The narrow layout screenshot and subsequent check passed.
+- `Cadence.exe --probe --output output/Cadence-cover-preview/live` read the live artwork and
+  playback state. Spotify advertised repeat and shuffle. Tray hide/restore passed. Both global
+  shortcuts were occupied during the probe. Playback and repeat commands were exercised only
+  in the demo.
+
+Evidence: [original cover](output/Cadence-cover-preview/ui/03-mini.png),
+[alternate cover](output/Cadence-cover-preview/ui/09-alternate-cover.png),
+[WPF checks](output/Cadence-cover-preview/ui/ui-verification.json),
+[mouse checks](output/Cadence-cover-preview/desktop/drag-verification.json),
+[Spotify probe](output/Cadence-cover-preview/live/live-probe.json).
 
 ## Compact waveform preview — 18 November 2026
 
