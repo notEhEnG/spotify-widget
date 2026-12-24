@@ -9,34 +9,34 @@ This guide covers installing the portable Windows release, setting up the option
 | Requirement | Details |
 | --- | --- |
 | **Operating System** | Windows 10 (version 2004 / build `19041` or later) or Windows 11, **64-bit (`x64`)** |
-| **Runtime** | **None required.** Cadence `0.7.0` is published as a self-contained Windows `x64` application — you do **not** need to install the `.NET` Desktop Runtime. |
+| **Runtime** | **None required.** Cadence `0.7.1` is published as a self-contained Windows `x64` application — you do **not** need to install the `.NET` Desktop Runtime. |
 | **Media Source** | Spotify Desktop app for Windows (recommended), or any Windows app that publishes to System Media Transport Controls (`SMTC`) when **Other media apps** is enabled in Settings. |
 | **Disk Space** | ~220 MB for the portable app; +~750 MB if you install the optional Offline English Translator add-on. |
 | **Folder Permissions** | Extract to any writable user folder so Cadence can store portable settings in `app\data\`. |
 
 > [!TIP]
-> Avoid extracting Cadence into `C:\Program Files\` unless you intend to manage write permissions manually. A user-writable folder such as `C:\Apps\Cadence-0.7.0-Windows-x64` or `%LOCALAPPDATA%\Cadence` works out of the box.
+> Avoid extracting Cadence into `C:\Program Files\` unless you intend to manage write permissions manually. A user-writable folder such as `C:\Apps\Cadence-0.7.1-Windows-x64` or `%LOCALAPPDATA%\Cadence` works out of the box.
 
 ---
 
 ## 1. Install the Portable App
 
-1. Download **`Cadence-0.7.0-Windows-x64.zip`** (and optionally **`SHA256SUMS.txt`**) from the [latest GitHub Release](https://github.com/notEhEnG/spotify-widget/releases/latest).
+1. Download **`Cadence-0.7.1-Windows-x64.zip`** (and optionally **`SHA256SUMS.txt`** and **`release-manifest.json`**) from the [latest GitHub Release](https://github.com/notEhEnG/spotify-widget/releases/latest).
 2. *(Recommended)* Verify the archive checksum in PowerShell:
    ```powershell
-   Get-FileHash .\Cadence-0.7.0-Windows-x64.zip -Algorithm SHA256
+   Get-FileHash .\Cadence-0.7.1-Windows-x64.zip -Algorithm SHA256
    ```
    Compare the output hash against the corresponding line in `SHA256SUMS.txt`.
-3. Extract `Cadence-0.7.0-Windows-x64.zip` to a writable folder.
+3. Extract `Cadence-0.7.1-Windows-x64.zip` to a writable folder.
 
 ### Portable Folder Layout
 
 ```text
-Cadence-0.7.0-Windows-x64\
+Cadence-0.7.1-Windows-x64\
 ├── app\
 │   ├── Cadence.exe                  # Self-contained Windows x64 application
 │   ├── english.py                   # Local pipe worker for optional English subtitles
-│   └── data\                        # Created on first run (settings.jsonl, lyrics-cache, translations, errors.log)
+│   └── data\                        # Created on first run (settings.jsonl, lyrics\, lyrics-cache\, translations\, errors.log)
 ├── docs\                            # Offline copy of documentation guides
 ├── scripts\
 │   └── Setup-English.ps1            # Optional translator downloader & verifier
@@ -60,7 +60,7 @@ Because Cadence is an independent open-source release without a paid Authenticod
 2. In the SmartScreen prompt, click **More info**, then click **Run anyway**.
 3. Alternatively, before extracting or launching, you can clear the browser's download zone flag in PowerShell:
    ```powershell
-   Unblock-File .\Cadence-0.7.0-Windows-x64.zip
+   Unblock-File .\Cadence-0.7.1-Windows-x64.zip
    ```
 
 ---
@@ -89,11 +89,11 @@ Choose **either** method below:
 
 ### Method A: Pre-Bundled Add-on ZIP *(Recommended — No Python Required)*
 
-1. Download **`Cadence-0.7.0-Offline-Translator-Windows-x64.zip`** from the [v0.7.0 GitHub Release](https://github.com/notEhEnG/spotify-widget/releases/latest).
+1. Download **`Cadence-0.7.1-Offline-Translator-Windows-x64.zip`** from the [v0.7.1 GitHub Release](https://github.com/notEhEnG/spotify-widget/releases/latest).
 2. *(Recommended)* Verify its SHA-256 checksum against `SHA256SUMS.txt`.
-3. Extract the archive **directly into your `Cadence-0.7.0-Windows-x64\` folder** so that `Translator\` sits directly beside `app\`:
+3. Extract the archive **directly into your `Cadence-0.7.1-Windows-x64\` folder** so that `Translator\` sits directly beside `app\`:
    ```text
-   Cadence-0.7.0-Windows-x64\
+   Cadence-0.7.1-Windows-x64\
    ├── app\
    │   ├── Cadence.exe
    │   └── english.py
@@ -107,7 +107,7 @@ Choose **either** method below:
 
 If you prefer not to download the large add-on ZIP and already have Python with `pip` available on your `PATH`:
 
-1. Double-click **`Install-Offline-Translator.cmd`** inside `Cadence-0.7.0-Windows-x64\`, **or** run in PowerShell from the extracted folder:
+1. Double-click **`Install-Offline-Translator.cmd`** inside `Cadence-0.7.1-Windows-x64\`, **or** run in PowerShell from the extracted folder:
    ```powershell
    powershell -ExecutionPolicy Bypass -File .\scripts\Setup-English.ps1 -OutputRoot .
    ```
@@ -132,9 +132,10 @@ Cadence stores all user state in a single portable `data\` folder beside `Cadenc
 1. Right-click the Cadence tray icon and choose **Quit Cadence** so the running instance flushes its final state and releases its single-instance lock.
 2. Extract the new release ZIP into a fresh folder (do not overwrite an active folder while Cadence is running).
 3. Copy your existing `data\` folder into the new release's `app\data\` directory:
-   - `data\settings.jsonl` — all UI preferences, window widths/positions, wave palettes, marked tracks, and per-track lyric timing offsets (append-only journal).
-   - `data\lyrics-cache\` — optional cached LRCLIB responses for offline repeat playback.
-   - `data\translations\` — any reviewed `.en.txt` English subtitle overrides you created.
+   - `app\data\settings.jsonl` — all UI preferences, window widths/positions, wave palettes, marked tracks, and per-track lyric timing offsets (append-only journal).
+   - `app\data\lyrics\` — your custom auto-loaded `.lrc` and `.txt` lyrics library.
+   - `app\data\lyrics-cache\` — optional cached online lyric responses for offline repeat playback.
+   - `app\data\translations\` — any reviewed `.en.txt` English subtitle overrides you created.
 4. *(If installed)* Move or copy your `Translator\` folder beside the new `app\` folder, or run `-VerifyOnly` to confirm it is intact.
 5. Launch **`Start-Cadence.cmd`** in the new folder.
 
@@ -145,6 +146,6 @@ Cadence stores all user state in a single portable `data\` folder beside `Cadenc
 Cadence does not write to the Windows Registry, does not register auto-start tasks, and does not install system-wide runtimes or services.
 
 1. Right-click the Cadence tray icon and click **Quit Cadence**.
-2. Delete the extracted `Cadence-0.7.0-Windows-x64` folder.
+2. Delete the extracted `Cadence-0.7.1-Windows-x64` folder.
 
 That completely removes Cadence, its settings, caches, logs, and optional translator files.

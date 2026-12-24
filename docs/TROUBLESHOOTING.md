@@ -1,6 +1,6 @@
 # Troubleshooting Cadence
 
-Common issues and quick fixes for Cadence `0.7.0` on Windows 10/11.
+Common issues and quick fixes for Cadence `0.7.1` on Windows 10/11.
 
 ---
 
@@ -12,7 +12,7 @@ Cadence is an unsigned open-source portable build, so Windows Defender SmartScre
 2. Click **More info** → **Run anyway**.
 3. If PowerShell blocks `Setup-English.ps1` or launchers show repeated prompts, unblock the extracted folder:
    ```powershell
-   Get-ChildItem -Path '.\Cadence-0.7.0-Windows-x64' -Recurse | Unblock-File
+   Get-ChildItem -Path '.\Cadence-0.7.1-Windows-x64' -Recurse | Unblock-File
    ```
 
 ---
@@ -38,31 +38,44 @@ Cadence connects via Windows **System Media Transport Controls (`SMTC`)** — no
 
 ## 3. Lyrics Are Missing, Mismatched, or Out of Sync
 
-- **Lyrics say online lyrics are off:** Online lyrics are **opt-in** and disabled by default. Enable **Settings → Online lyrics**.
+- **Lyrics say online lyrics are off:** Online lyrics are **opt-in** and disabled by default. Enable **Settings → Online lyrics** to activate automatic multi-provider lookup (LRCLIB → NetEase Cloud Music → Lyrics.ovh). Note that local `.lrc`/`.txt` files in `app\data\lyrics\` still auto-load even with Online lyrics turned off.
 - **Track shows "No matching lyrics found" or "Lyrics did not match this recording":**
-  - Cadence validates track title, artist, and duration within **±2 rounded seconds** (with automatic `/api/search` fallback) so wrong cuts or live versions are not displayed.
-  - If LRCLIB does not have a matching recording, download or create a local `.lrc` / `.txt` file and load it via **Settings → Open lyrics file**.
+  - Cadence queries **LRCLIB** (strict `/api/get` ±2s, then smart multi-pass `/api/search` & `/api/search?q=` with Spotify tag cleaning, multi-artist matching, and tiered ±5s duration tolerance), then falls back to **NetEase Cloud Music** (synced `.lrc`) and **Lyrics.ovh** (plain text).
+  - Meaningful variants (`Live`, `Acoustic`, `Remix`, `Karaoke`, `Sped Up`/`Slowed`, etc.) are intentionally protected so wrong cuts are never displayed.
+  - **Permanent local override:** Drop a custom `Artist - Title.lrc`, `Title - Artist.lrc`, or `Title.lrc` (or `.txt`) file into **`app\data\lyrics\`** beside `Cadence.exe`. Cadence auto-loads it immediately on every track change and prioritizes it over all online providers and cached results.
+  - **One-off file load:** Use **Settings → Open lyrics file** to load any `.lrc` or `.txt` file for the current track.
+- **My file in `app\data\lyrics\` isn't auto-loading:**
+  - Verify the folder is `app\data\lyrics\` (directly inside `data\` beside `Cadence.exe`), the extension is `.lrc` or `.txt`, and the file size is under `1 MB`.
+  - Name the file `Artist - Title.lrc` (recommended), `Title - Artist.lrc`, or `Title.lrc`. Remove Windows-forbidden characters (`< > : " / \ | ? *`) from the filename — Cadence strips the same characters from track metadata when matching.
 - **"Lyrics provider is busy. Try again later."**
-  - LRCLIB returned HTTP `429`. Cadence respects the provider cooldown automatically; wait a minute before retrying.
+  - LRCLIB returned HTTP `429`. Cadence respects the provider's `Retry-After` cooldown automatically (minimum 1 minute); wait a moment before retrying, or place a local `.lrc` in `app\data\lyrics\`.
 - **Lyrics are early or late:**
   - Open **Lyrics** view and click **`-`** or **`+`** (bottom-right) to adjust timing in `0.5s` increments up to `±10s`. The offset is saved per track automatically.
-- **Stale cached lyric after a fix or local edit:**
-  - Quit Cadence and delete the cached entry inside `app\data\lyrics-cache\` (or disable **Persist lyric cache** in Settings).
+- **Stale cached lyric after a fix or upgrade:**
+  - Quit Cadence and delete the cached entry inside `app\data\lyrics-cache\` (or disable **Persist lyric cache** in Settings). Note that placing a file in `app\data\lyrics\` bypasses the cache automatically.
 
 ---
 
-## 4. Global Hotkey (`Ctrl+Alt+M`) or Ghost Mode (`Ctrl+Alt+G`) Doesn't Work
+## 4. Exiting Ghost Mode (Click-Through)
+
+Ghost Mode makes the floating widget click-through (`WS_EX_TRANSPARENT`) at reduced opacity so you can work in windows behind it. Because clicks pass straight through the card, use any of these three ways to exit Ghost Mode:
+
+1. **Global shortcut:** Press **`Ctrl + Alt + G`** from anywhere on Windows to toggle Ghost Mode off immediately.
+2. **System tray menu:** Right-click the Cadence music-note icon in the Windows system tray (bottom-right taskbar / overflow tray) and **uncheck Ghost mode**.
+3. **Hold `Alt` + overflow menu:** Hold down the **`Alt`** key to temporarily restore full opacity and pointer interaction on the card, then click **`···`** (More options) and toggle **Ghost mode** off.
+
+---
+
+## 5. Global Hotkey (`Ctrl+Alt+M`) or Ghost Mode (`Ctrl+Alt+G`) Doesn't Work
 
 - **Show/Hide shortcut fallback:** Cadence first registers **`Ctrl+Alt+M`**. If another application (such as NVIDIA Overlay, Discord, or PowerToys) already owns it, Cadence automatically falls back to **`Ctrl+Alt+Shift+M`**. Check **Settings** or hover over the **tray icon** to see which shortcut is active.
 - **Both shortcuts occupied:** If both combinations are taken by other apps, Settings displays *"Restore from the tray icon"*. Double-click the music-note icon in the Windows system tray (or right-click → Show/Hide) to toggle Cadence, or free one of those hotkeys in the conflicting app.
-- **Can't click Cadence in Ghost Mode:** Ghost Mode makes the card click-through (`WS_EX_TRANSPARENT`) at reduced opacity.
-  - **Hold `Alt`** to temporarily restore full opacity and interact with buttons/drag.
-  - Press **`Ctrl+Alt+G`** or uncheck **Ghost Mode** in the tray menu to turn Ghost Mode off.
+- **`Ctrl+Alt+G` conflict:** If another app owns `Ctrl+Alt+G`, exit or toggle Ghost Mode via the system tray menu or by holding **`Alt`** and clicking **`···`** → **Ghost mode** (see [Section 4](#4-exiting-ghost-mode-click-through)).
 - **Fullscreen games:** Cadence is a standard floating desktop window, not an exclusive-fullscreen DirectX/Game Bar overlay. In games, use **Borderless Windowed** mode if you want the floating card or Lyric Strip visible above the game.
 
 ---
 
-## 5. Acrylic Transparency, High-DPI Scaling, or Docking Quirks
+## 6. Acrylic Transparency, High-DPI Scaling, or Docking Quirks
 
 - **Glass background looks flat or opaque:** Windows Acrylic depends on OS transparency settings (**Windows Settings → Personalization → Colors → Transparency effects**). Switch between **Album** (sharp cover art with dark readability tint) and **Plain/Glass** in Settings.
 - **Mixed-DPI multi-monitor setups:** Docking calculates snap zones and work-area clamping per monitor. If you change Windows display scaling while Cadence is open and a dock position looks off, choose **Float player** (or drag the card away from the edge) and re-dock, or restart Cadence from the tray menu.
@@ -70,10 +83,10 @@ Cadence connects via Windows **System Media Transport Controls (`SMTC`)** — no
 
 ---
 
-## 6. Offline English Subtitles Show "Unavailable" or Use High CPU
+## 7. Offline English Subtitles Show "Unavailable" or Use High CPU
 
 - **Status shows `Unavailable`:**
-  1. Confirm the `Translator\` folder sits **directly beside `app\`** (i.e. `Cadence-0.7.0-Windows-x64\Translator\runtime\python.exe` and `...\Translator\model\model.bin` — **not** nested as `Translator\Translator\...` and **not** inside `app\`).
+  1. Confirm the `Translator\` folder sits **directly beside `app\`** (i.e. `Cadence-0.7.1-Windows-x64\Translator\runtime\python.exe` and `...\Translator\model\model.bin` — **not** nested as `Translator\Translator\...` and **not** inside `app\`).
   2. Run the integrity verifier from the extracted root folder without downloading anything:
      ```powershell
      powershell -ExecutionPolicy Bypass -File .\scripts\Setup-English.ps1 -OutputRoot . -VerifyOnly
@@ -90,7 +103,7 @@ Cadence connects via Windows **System Media Transport Controls (`SMTC`)** — no
 
 ---
 
-## 7. "Cadence Is Already Running" or Launcher Errors
+## 8. "Cadence Is Already Running" or Launcher Errors
 
 - **`Start-Cadence.cmd` says Cadence is missing:** Keep the `app\` folder beside `Start-Cadence.cmd` — do not move only the `.cmd` file to your Desktop (create a Windows Shortcut to `Start-Cadence.cmd` instead).
 - **"An older version of Cadence is running":** Right-click the old tray icon, choose **Quit Cadence**, wait for the icon to disappear, and then launch the new version.
@@ -98,7 +111,7 @@ Cadence connects via Windows **System Media Transport Controls (`SMTC`)** — no
 
 ---
 
-## 8. Diagnostic Logs & Recovering Preferences
+## 9. Diagnostic Logs & Recovering Preferences
 
 - **`app\data\errors.log`:** When an unexpected UI exception occurs, Cadence appends a UTC timestamp, exception type, and message to `data\errors.log` beside `Cadence.exe`. No song titles, lyrics, or personal details are intentionally logged. Include the relevant lines from `data\errors.log` (plus your Windows version and steps to reproduce) when reporting a bug.
 - **Settings won't save:** Make sure Cadence is extracted to a **user-writable folder** (not a read-only directory or inside a ZIP preview window — always extract the full ZIP first).

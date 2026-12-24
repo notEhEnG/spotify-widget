@@ -1,39 +1,80 @@
 # Immersive Mode, Synchronized Lyrics & Offline Subtitles
 
-Cadence combines opt-in synchronized lyrics, local `.lrc` support, per-track timing offsets, an audio-reactive fullscreen visualizer, and optional local offline English subtitles.
+Cadence combines a 4-stage automatic lyrics pipeline (local `.lrc`/`.txt` library plus opt-in multi-provider online lookup), manual `.lrc` import, per-track timing offsets, an audio-reactive fullscreen visualizer, and optional local offline English subtitles — all with **zero Spotify login or cookie scraping**.
 
 ---
 
-## 1. Online Lyrics (Opt-In LRCLIB)
+## 1. 4-Stage Automatic Lyrics Lookup (0.7.1)
 
-Online lyrics are **off by default**. Cadence never contacts any lyrics server until you explicitly turn on **Settings → Online lyrics**.
+Whenever the active track changes, Cadence resolves lyrics through four ordered stages:
 
-When enabled:
-- Cadence sends only the active track's **title**, **artist**, **album**, and **rounded duration** to [LRCLIB](https://lrclib.net/docs) over HTTPS using the User-Agent `Cadence/0.7.0 (Windows Spotify companion; https://github.com/notEhEnG/spotify-widget)`.
-- No Spotify credentials, cookies, user IDs, or listening history are ever transmitted.
-- Switching tracks immediately cancels any in-flight lyrics request.
-- Provider `404` responses are handled cleanly as unavailable; `429 Too Many Requests` responses honor `Retry-After` (minimum 1-minute cooldown) without spamming retries; responses larger than 1 MB are rejected.
+| Stage | Source | Requires Online Lyrics? | Synced Support | Priority & Notes |
+| :---: | --- | :---: | :---: | --- |
+| **1** | **Local Library (`app\data\lyrics\`)** | No (works offline) | `.lrc` & `.txt` | Checked first on every track change; overrides online providers and cache immediately. |
+| **2** | **LRCLIB (`lrclib.net`)** | Yes (opt-in) | Synced & plain | Smart 3-pass lookup (`/api/get` → `/api/search` → broad `/api/search?q=`) with Spotify tag cleaning, multi-artist matching, ±2s strict / ±5s relaxed duration matching, and variant safety guard. |
+| **3** | **NetEase Cloud Music (`music.163.com`)** | Yes (opt-in) | Synced `.lrc` | Automatic fallback when LRCLIB has no synced match. Strong international + CJK (Mandarin, Hokkien, Cantonese), J-Pop, and K-Pop coverage. |
+| **4** | **Lyrics.ovh (`api.lyrics.ovh`)** | Yes (opt-in) | Plain text | Final unsynced plain-text fallback when neither LRCLIB nor NetEase finds synced or plain lyrics. |
 
-### How Matching & `/api/search` Fallback Work (0.7.0)
+Online providers are **off by default**. Cadence never contacts any lyrics server until you explicitly turn on **Settings → Online lyrics** — only Stage 1 (your local `app\data\lyrics\` folder) runs while Online lyrics is off.
 
-1. **Primary lookup (`/api/get`):** Queries LRCLIB with title, artist, album (when present), and rounded duration in seconds.
-2. **Strict validation with smart tolerance:**
-   - **Duration:** Accepts responses within **±2 seconds** using both raw difference and rounded-second difference (`Math.Abs(Math.Round(requested) - Math.Round(duration)) <= 2`), matching LRCLIB's integer-second storage.
-   - **Typography & abbreviation normalization:** Case-insensitive comparison that normalizes smart quotes (`’`/`‘`/`“`/`”`), en/em dashes (`–`/`—`), excess whitespace, and abbreviation periods (so `Mr. Know It All` matches `Mr Know It All`).
-   - Still rejects mismatched live/remix cuts, different artists, or out-of-range durations so wrong lyrics never appear.
-3. **Automatic `/api/search` fallback:** If `/api/get` misses (e.g., due to deluxe/single album naming differences) or returns a mismatched/empty entry, Cadence automatically falls back to `/api/search` using title + artist, filters candidates through the same strict matcher, and picks the best match in priority order:
-   1. **Synced lyrics** over plain lyrics over instrumental
-   2. **Closest duration** to the active recording
-   3. **Matching album name** as tie-breaker
-4. **Local caching:** Valid results are cached in memory for 10 minutes (up to 32 tracks) and, when **Persist lyric cache** is on (enabled by default once Online lyrics is turned on), stored locally in `data/lyrics-cache/` for instant offline repeat playback.
+When **Online lyrics** is enabled:
+- Cadence sends only the active track's **title**, **artist**, **album**, and **duration** over HTTPS using the User-Agent `Cadence/0.7.1 (Windows Spotify companion; https://github.com/notEhEnG/spotify-widget)`.
+- **Zero Spotify credentials, cookies, user IDs, or listening history** are ever transmitted.
+- Switching tracks immediately cancels any in-flight network requests.
+- Every provider enforces a **1 MB response size cap**, strict metadata/duration validation, and graceful error handling. HTTP `429 Too Many Requests` responses on LRCLIB honor `Retry-After` (minimum 1-minute cooldown) without spamming retries or firing fallback calls.
+
+### Stage 1: Auto-Load Local `.lrc` / `.txt` Library (`app\data\lyrics\`)
+
+Drop your own `.lrc` or `.txt` files into `app\data\lyrics\` (directly inside the portable `data\` folder beside `Cadence.exe`):
+
+- **Supported filename patterns** (matched in priority order, case-insensitive):
+  1. `Artist - Title.lrc` (also accepts `–` or `—` separators)
+  2. `Title - Artist.lrc`
+  3. `Title.lrc` *(used only if no artist + title file matched)*
+- `.lrc` files are preferred over `.txt` files, and files larger than `1 MB` are skipped.
+- Filename matching automatically ignores invalid Windows filename characters (`< > : " / \ | ? *`) and normalizes smart punctuation and Spotify suffixes, so tracks with colons, slashes, or remaster tags still match cleanly.
+- **Works completely offline** (even with **Online lyrics** turned off) and **always overrides online results**. Local library files are read directly on track change rather than locked behind the 10-minute network cache, so dropping or editing a file takes effect immediately.
+- Displays status `Synced lyrics · Local library` (for timed `.lrc`) or `Unsynced lyrics · Local library` (for plain text).
+
+### Stage 2: Smart Multi-Pass LRCLIB Matching
+
+1. **Pass 1 — Strict `/api/get`:** Queries [LRCLIB](https://lrclib.net/docs) with exact title, artist, album (when present), and rounded duration.
+   - **Strict duration check:** Accepts within **±2 seconds** using both raw and rounded-second difference (`Math.Abs(Math.Round(requested) - Math.Round(duration)) <= 2`).
+   - **Typography & abbreviation normalization:** Normalizes smart quotes (`’`/`‘`/`“`/`”`), en/em dashes (`–`/`—`), excess whitespace, and abbreviation periods (so `Mr. Know It All` matches `Mr Know It All`).
+   - If a strict synced or instrumental match is returned, Cadence caches and displays it immediately in a single HTTP request. If only plain lyrics match, Cadence holds them as a fallback while checking for synced lyrics in later passes/providers.
+2. **Pass 2 — Structured `/api/search`:** Queries `track_name=<cleaned>&artist_name=<primary>` using cleaned metadata:
+   - **Safe Spotify tag cleaning:** Strips noisy edition/feature suffixes such as `- Remastered...`, `(20xx Remaster)`, `(feat. ...)`, `(ft. ...)`, `(with ...)`, `- Radio Edit`, `- Single Version`, `- Album Version`, `- Original Mix`, `(Clean)`, `(Explicit)`, `(Mono)`, `(Stereo)`, and `- From "..."`.
+   - **Multi-artist matching:** Splits artist lists on `,`, `&`, `;`, `/`, `feat.`, `ft.`, `featuring`, `with`, `x`, `×`, `、`, and `，`, matching full lists, primary (first) artist, or subset artist tokens while still rejecting unrelated artists.
+   - **Tiered duration tolerance:** Strict matches (±2s) always rank ahead of relaxed matches (**±5s**).
+   - **Version-variant safety guard:** Meaningful recording variants — **`Live`**, **`Acoustic`**, **`Remix`**, **`Instrumental`**, **`Karaoke`**, **`Sped Up`**, **`Slowed`**, **`Demo`**, **`Piano`**, **`Unplugged`**, **`Orchestral`**, **`Extended`**, **`Mashup`**, and **`Cover`** — are **never** stripped or conflated. If the playing track and a candidate disagree on a variant tag, the candidate is rejected so wrong cuts never appear.
+3. **Pass 3 — Broad `/api/search?q=`:** Runs if Pass 2 did not find synced lyrics and either tag/artist cleaning changed the query or Pass 2 returned empty.
+4. **Candidate ranking:** Across search passes, Cadence ranks accepted matches by:
+   1. **Strict match** over relaxed match
+   2. **Synced lyrics** over plain lyrics over instrumental
+   3. **Closest duration** to the active recording
+   4. **Matching album name** as tie-breaker
+
+### Stage 3: NetEase Cloud Music Synced `.lrc` Fallback
+
+If LRCLIB does not return synced lyrics (and no `429` cooldown is active), Cadence automatically queries NetEase Cloud Music's public search and lyric endpoints (`music.163.com`) with zero login or cookies:
+- Adds strong synced `.lrc` coverage for international tracks as well as **CJK (Mandarin, Hokkien, Cantonese), J-Pop, and K-Pop** catalogs.
+- Every search candidate is checked through the same metadata, variant-guard, and duration validation (`±5s` relaxed, preferring strict matches and closest duration) with a `1 MB` response cap.
+- When timed `.lrc` lines are returned, Cadence caches and displays them with status `Synced lyrics · NetEase`.
+- Any NetEase network or parsing failure is handled silently so it never hides valid LRCLIB plain lyrics.
+
+### Stage 4: Lyrics.ovh Unsynced Fallback & Caching
+
+- If neither LRCLIB nor NetEase yields synced or plain lyrics, Cadence makes a final best-effort lookup against [Lyrics.ovh](https://lyrics.ovh/) (`api.lyrics.ovh`, 6-second timeout, 1 MB cap, zero login/cookies) and displays plain scrollable text (`Unsynced lyrics · Lyrics.ovh`).
+- If LRCLIB already provided valid plain lyrics in Stage 2 and Stage 3 found no synced upgrade, Cadence falls back to those LRCLIB plain lyrics.
+- **Local caching:** Valid online results are cached in memory for 10 minutes (up to 32 tracks) and, when **Persist lyric cache** is on (enabled by default once Online lyrics is turned on), stored locally in `app\data\lyrics-cache\` for instant offline repeat playback.
 
 ---
 
-## 2. Local `.lrc` / `.txt` Import & Timing Offsets
+## 2. Manual `.lrc` / `.txt` Import & Timing Offsets
 
-### Importing Local Lyrics
-Open **Settings → Open lyrics file** and choose any `.lrc` or `.txt` file:
-- Applies to the **current track** only.
+### Importing Local Lyrics on Demand
+In addition to the auto-loaded `app\data\lyrics\` folder, you can open **Settings → Open lyrics file** and choose any `.lrc` or `.txt` file from anywhere on disk:
+- Applies to the **current track** immediately.
 - Supports standard `[mm:ss]`, `[mm:ss.xx]`, `[mm:ss.xxx]`, multi-timestamp lines (`[00:12.50][01:04.20]Chorus`), and `[offset:+/-ms]` LRC header tags.
 - Plain untimed `.txt` files (or `.lrc` files without valid timestamps) display as clean scrollable text in both the Lyrics card and Immersive fullscreen.
 

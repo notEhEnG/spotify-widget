@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.7.1 (2026-12-25)
+
+### 4-Stage Automatic Lyrics Engine (Zero Login / Zero Cookies)
+- **Auto-Load Local `.lrc` / `.txt` Library (`app/data/lyrics/`):** Added `LocalLyricLibrary` to automatically load `Artist - Title.lrc`, `Title - Artist.lrc`, or `Title.lrc` (or `.txt`, preferring `.lrc`, up to 1 MB) placed in `app/data/lyrics/` beside `Cadence.exe`. Auto-loads immediately on track change — even with **Online lyrics** turned off — takes priority over online providers and cache, and handles Windows-sanitized filenames and dash variants (`-`, `–`, `—`).
+- **Smart Multi-Pass LRCLIB Matching:** Upgraded `LyricMatch` and `LyricsClient` to try strict `/api/get` (±2s rounded) first, then structured `/api/search` and broad `/api/search?q=` with safe Spotify tag cleaning (`- Remastered`, `(20xx Remaster)`, `(feat. ...)`, `(with ...)`, `- Radio Edit`, `- Single Version`, `- Album Version`, `- Original Mix`, `(Clean)`, `(Explicit)`, `(Mono)`, `(Stereo)`, `- From "..."`), multi-artist matching (`,`, `&`, `;`, `/`, `feat.`, `with`, `x`, `×`, `、`, `，`, and primary artist), and tiered ±5s duration fallback while preferring strict and synced matches.
+- **Version-Variant Safety Guard:** Preserves strict protection against conflating meaningful recording variants (`Live`, `Acoustic`, `Remix`, `Instrumental`, `Karaoke`, `Sped Up`, `Slowed`, `Demo`, `Piano`, `Unplugged`, `Orchestral`, `Extended`, `Mashup`, `Cover`).
+- **NetEase Cloud Music Synced Fallback:** When LRCLIB does not have synced lyrics, automatically falls back to NetEase Cloud Music (`music.163.com`) for synced `.lrc` lyrics (expanding international + CJK/Mandarin/Hokkien/Cantonese/J-Pop/K-Pop coverage) with full metadata/duration validation, 1 MB response caps, and zero login/cookies.
+- **Lyrics.ovh Unsynced Fallback:** When neither LRCLIB nor NetEase yields synced or plain lyrics, falls back to `api.lyrics.ovh` (6-second timeout, 1 MB cap, zero login/cookies) for plain-text lyrics.
+- Updated HTTP User-Agent to `Cadence/0.7.1 (Windows Spotify companion; https://github.com/notEhEnG/spotify-widget)`.
+
+### Documentation
+- Updated README, Installation & Upgrading (`app\data\lyrics\` preservation), Immersive & Lyrics (full 4-stage pipeline), and Troubleshooting (dedicated **Exiting Ghost Mode** guide and multi-provider/local-library lyrics troubleshooting) for `v0.7.1`.
+
+---
+
 ## 0.7.0 (2026-12-24)
 
 ### Immersive Fullscreen & Audio-Reactive Visuals

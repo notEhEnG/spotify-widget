@@ -96,7 +96,7 @@ await Check("Online lookup encodes metadata, identifies client and caches per tr
     Assert(result.Document?.IsSynced == true && cached.Document == result.Document, "synced response");
     Assert(handler.Count == 1, "only one request");
     Assert(handler.Uri!.Host == "lrclib.net" && handler.Uri.Query.Contains("duration=180"), "exact provider and duration");
-    Assert(handler.UserAgent.Contains("Cadence/0.7.0"), "client identified");
+    Assert(handler.UserAgent.Contains("Cadence/0.7.1"), "client identified");
 });
 await Check("Provider 404 is a normal unavailable state", async () =>
 {
@@ -295,6 +295,138 @@ await Check("Immersive high frequencies, silence and demo rhythm stay independen
     Assert(downbeat.Hit > offbeat.Hit && downbeat.Treble < offbeat.Treble, "preview alternates kick and hats");
     Assert(rhythm.Sample(0.24, [], 0, true) == offbeat, "paused preview holds its frame");
 }));
+
+await Check("Relaxed lyrics matching cleans Spotify tags, matches multi-artists and guards variants", () => Sync(() =>
+{
+    var remastered = new TrackIdentity("A Song - Remastered 2011", "Artist A, Artist B", "Album", 200);
+    Assert(!LyricMatch.Accept(remastered, "A Song", "Artist A & Artist B", 200), "strict mode rejects cleaned differences");
+    Assert(LyricMatch.Accept(remastered, "A Song", "Artist A & Artist B", 200, relaxed: true), "remastered suffix and & multi-artist accepted");
+    Assert(LyricMatch.Accept(remastered, "A Song", "Artist A", 205, relaxed: true), "primary artist and +5s duration accepted");
+    Assert(LyricMatch.Accept(remastered, "A Song", "Artist A", 195, relaxed: true), "primary artist and -5s duration accepted");
+    Assert(!LyricMatch.Accept(remastered, "A Song", "Artist A", 206, relaxed: true), "+6s duration rejected");
+    Assert(!LyricMatch.Accept(remastered, "A Song", "Artist A", 194, relaxed: true), "-6s duration rejected");
+    Assert(!LyricMatch.Accept(remastered, "A Song", "Someone Else", 200, relaxed: true), "unrelated artist rejected");
+
+    var featured = new TrackIdentity("A Song (feat. Other)", "Artist A", "Album", 180);
+    Assert(LyricMatch.Accept(featured, "A Song", "Artist A", 180, relaxed: true), "feat suffix cleaned");
+    var withTrack = new TrackIdentity("A Song (with Other)", "Artist A", "Album", 180);
+    Assert(LyricMatch.Accept(withTrack, "A Song", "Artist A", 180, relaxed: true), "with suffix cleaned");
+    var radioEdit = new TrackIdentity("A Song - Radio Edit", "Artist A", "Album", 180);
+    Assert(LyricMatch.Accept(radioEdit, "A Song", "Artist A", 180, relaxed: true), "radio edit suffix cleaned");
+    var fromMovie = new TrackIdentity("A Song (From \"The Film\")", "Artist A", "Album", 180);
+    Assert(LyricMatch.Accept(fromMovie, "A Song", "Artist A", 180, relaxed: true), "from soundtrack suffix cleaned");
+
+    var studio = new TrackIdentity("A Song", "An Artist", "Album", 180);
+    Assert(!LyricMatch.Accept(studio, "A Song (Live)", "An Artist", 180, relaxed: true), "live variant rejected");
+    Assert(!LyricMatch.Accept(studio, "A Song (Remix)", "An Artist", 180, relaxed: true), "remix variant rejected");
+    Assert(!LyricMatch.Accept(studio, "A Song (Acoustic)", "An Artist", 180, relaxed: true), "acoustic variant rejected");
+    Assert(!LyricMatch.Accept(studio, "A Song - Sped Up", "An Artist", 180, relaxed: true), "sped up variant rejected");
+    Assert(!LyricMatch.Accept(studio, "A Song (Karaoke)", "An Artist", 180, relaxed: true), "karaoke variant rejected");
+    Assert(!LyricMatch.Accept(studio, "A Song (Live - Remastered 2011)", "An Artist", 180, relaxed: true), "live remaster variant rejected");
+}));
+
+await Check("Lyrics client falls back to broad /api/search?q= on LRCLIB", async () =>
+{
+    var seenQueries = new List<string>();
+    var handler = new FakeHandler((request, cancellation) =>
+    {
+        seenQueries.Add(request.RequestUri!.AbsoluteUri);
+        if (request.RequestUri.Host == "lrclib.net" && request.RequestUri.AbsolutePath == "/api/get")
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+        if (request.RequestUri.Host == "lrclib.net" && request.RequestUri.Query.Contains("track_name="))
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("[]", Encoding.UTF8, "application/json") });
+        if (request.RequestUri.Host == "lrclib.net" && request.RequestUri.Query.Contains("q="))
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("[{\"trackName\":\"Neon Sky\",\"artistName\":\"Artist A\",\"albumName\":\"Single\",\"duration\":203,\"instrumental\":false,\"syncedLyrics\":\"[00:05.00]Broad query line\",\"plainLyrics\":null}]", Encoding.UTF8, "application/json")
+            });
+        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+    });
+    using var http = new HttpClient(handler);
+    var result = await new LyricsClient(http).GetAsync(new("Neon Sky - Remastered 2011", "Artist A, Artist B", "Deluxe", 200), default);
+    Assert(result.Document?.IsSynced == true && result.Document.Lines[0].Text == "Broad query line", "broad search returned synced lyrics");
+    Assert(result.Status == "Synced lyrics · LRCLIB", "LRCLIB status preserved");
+    Assert(seenQueries.Any(q => q.Contains("/api/search?q=")), "broad /api/search?q= executed");
+    Assert(handler.Count == 3, "stopped once broad search found synced lyrics");
+});
+
+await Check("Lyrics client falls back to NetEase Cloud Music when LRCLIB misses", async () =>
+{
+    var handler = new FakeHandler((request, cancellation) =>
+    {
+        if (request.RequestUri!.Host == "lrclib.net")
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+        if (request.RequestUri.Host == "music.163.com" && request.RequestUri.AbsolutePath == "/api/cloudsearch/pc")
+        {
+            Assert(request.Method == HttpMethod.Post, "NetEase search uses POST");
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("{\"result\":{\"songs\":[{\"id\":998877,\"name\":\"Midnight Train\",\"dt\":211000,\"ar\":[{\"name\":\"Haruka\"}],\"al\":{\"name\":\"Night\"}}]}}", Encoding.UTF8, "application/json")
+            });
+        }
+        if (request.RequestUri.Host == "music.163.com" && request.RequestUri.AbsolutePath == "/api/song/lyric")
+        {
+            Assert(request.RequestUri.Query.Contains("id=998877"), "NetEase lyric fetches matched song id");
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("{\"lrc\":{\"lyric\":\"[00:02.50]Leaving the station\"}}", Encoding.UTF8, "application/json")
+            });
+        }
+        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+    });
+    using var http = new HttpClient(handler);
+    var result = await new LyricsClient(http).GetAsync(new("Midnight Train", "Haruka", "Night", 210), default);
+    Assert(result.Document?.IsSynced == true && result.Document.Lines[0].Text == "Leaving the station", "NetEase synced lyrics parsed");
+    Assert(result.Status == "Synced lyrics · NetEase", "NetEase status label");
+});
+
+await Check("Lyrics client falls back to Lyrics.ovh when LRCLIB and NetEase miss", async () =>
+{
+    var handler = new FakeHandler((request, cancellation) =>
+    {
+        if (request.RequestUri!.Host == "api.lyrics.ovh")
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent("{\"lyrics\":\"Line one from ovh\\nLine two from ovh\"}", Encoding.UTF8, "application/json")
+            });
+        return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+    });
+    using var http = new HttpClient(handler);
+    var result = await new LyricsClient(http).GetAsync(new("Quiet Harbor", "North Wind", "Album", 190), default);
+    Assert(result.Document is { IsSynced: false } && result.Document.PlainText == "Line one from ovh\nLine two from ovh", "Lyrics.ovh plain lyrics returned");
+    Assert(result.Status == "Unsynced lyrics · Lyrics.ovh", "Lyrics.ovh status label");
+});
+
+await Check("Local lyric library auto-loads Artist - Title, Title - Artist, sanitized names and takes priority with zero HTTP calls", async () =>
+{
+    string libDir = Path.Combine(AppContext.BaseDirectory, "verification-data", "local-lib-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(libDir);
+    await File.WriteAllTextAsync(Path.Combine(libDir, "Artist One - First Song.lrc"), "[00:01.00]From artist-title lrc");
+    await File.WriteAllTextAsync(Path.Combine(libDir, "Artist One - First Song.txt"), "Plain txt should lose to lrc");
+    await File.WriteAllTextAsync(Path.Combine(libDir, "Second Song - Artist Two.lrc"), "[00:02.00]From title-artist lrc");
+    await File.WriteAllTextAsync(Path.Combine(libDir, "Who - What Why.lrc"), "[00:03.00]Sanitized chars matched");
+    await File.WriteAllTextAsync(Path.Combine(libDir, "Solo Title.txt"), "Plain local fallback");
+
+    var library = new LocalLyricLibrary(libDir);
+    var handler = new FakeHandler((request, cancellation) => throw new InvalidOperationException("HTTP should not be called when local library hits"));
+    using var http = new HttpClient(handler);
+    var client = new LyricsClient(http, localLibrary: library);
+
+    var hit1 = await client.GetAsync(new("First Song - Remastered 2011", "Artist One", "Album", 200), default);
+    Assert(hit1.Document?.IsSynced == true && hit1.Document.Lines[0].Text == "From artist-title lrc" && hit1.Status == "Synced lyrics · Local library", "Artist - Title .lrc preferred over .txt");
+
+    var hit2 = await client.GetAsync(new("Second Song", "Artist Two", "Album", 200), default);
+    Assert(hit2.Document?.IsSynced == true && hit2.Document.Lines[0].Text == "From title-artist lrc", "Title - Artist .lrc matched");
+
+    var hit3 = await client.GetAsync(new("What? / Why:", "Who?", "Album", 200), default);
+    Assert(hit3.Document?.IsSynced == true && hit3.Document.Lines[0].Text == "Sanitized chars matched", "Invalid Windows filename chars stripped cleanly");
+
+    var hit4 = await client.GetAsync(new("Solo Title", "Any Artist", "Album", 200), default);
+    Assert(hit4.Document is { IsSynced: false } && hit4.Document.PlainText == "Plain local fallback" && hit4.Status == "Unsynced lyrics · Local library", "Title-only .txt matched");
+
+    Assert(handler.Count == 0, "zero HTTP calls when local library serves tracks");
+    Assert(new LocalLyricLibrary(Path.Combine(libDir, "does-not-exist")).TryLoad(identity) is null, "missing directory returns null safely");
+});
 
 Console.WriteLine($"RESULT: {passed} passed, {failed} failed. No network or live playback commands used.");
 if (args.Contains("--live-lyrics"))

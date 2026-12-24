@@ -32,6 +32,7 @@ public partial class WidgetWindow : Window
     private readonly SettingsJournal _journal = new(Path.Combine(AppContext.BaseDirectory, "data", "settings.jsonl"));
     private readonly MediaBridge _media = new();
     private readonly HttpClient _http = new() { Timeout = TimeSpan.FromSeconds(7) };
+    private readonly LocalLyricLibrary? _localLyrics;
     private readonly LyricsClient _lyrics;
     private readonly PlaybackClock _clock = new();
     private readonly Stopwatch _watch = Stopwatch.StartNew();
@@ -111,10 +112,11 @@ public partial class WidgetWindow : Window
         _demo = demo; _verify = verify; _arguments = arguments;
         bool useDiskCache = !demo && !verify && !arguments.Contains("--probe");
         var diskCache = useDiskCache ? new LyricDiskCache(Path.Combine(AppContext.BaseDirectory, "data", "lyrics-cache")) : null;
+        _localLyrics = useDiskCache ? new LocalLyricLibrary(Path.Combine(AppContext.BaseDirectory, "data", "lyrics")) : null;
         _settings = demo || arguments.Contains("--probe") ? new() : _journal.Load();
         if (demo && arguments.Contains("--immersive")) _settings = _settings with { Visualizer = "Eclipse" };
         if (demo && arguments.Contains("--bilingual")) _settings = _settings with { Visualizer = "Midnight", LyricInk = "Album" };
-        _lyrics = new(_http, diskCache) { UseDiskCache = useDiskCache && _settings.PersistLyricCache };
+        _lyrics = new(_http, diskCache, _localLyrics) { UseDiskCache = useDiskCache && _settings.PersistLyricCache };
         InitializeComponent();
         Title = $"Cadence {typeof(WidgetWindow).Assembly.GetName().Version?.ToString(3)}";
         Topmost = _settings.AlwaysOnTop;
@@ -351,8 +353,15 @@ public partial class WidgetWindow : Window
             _activeLine = int.MinValue;
             _lyricRequest?.Cancel();
             _lyricRequest?.Dispose(); _lyricRequest = null;
-            ShowLyricsEmpty(snapshot.HasTrack ? "A little closer to the song." : "Waiting for your music.", snapshot.HasTrack ? "Enable lyrics in settings or open a local LRC file." : snapshot.Message);
-            if (_settings.OnlineLyrics && snapshot.HasTrack && IsVisible && !_demo) _ = LoadOnlineLyricsAsync(track);
+            if (!_demo && snapshot.HasTrack && _localLyrics?.TryLoad(track) is { Document: not null } localHit)
+            {
+                SetDocument(localHit.Document, localHit.Status);
+            }
+            else
+            {
+                ShowLyricsEmpty(snapshot.HasTrack ? "A little closer to the song." : "Waiting for your music.", snapshot.HasTrack ? "Enable lyrics in settings or open a local LRC file." : snapshot.Message);
+                if (_settings.OnlineLyrics && snapshot.HasTrack && IsVisible && !_demo) _ = LoadOnlineLyricsAsync(track);
+            }
         }
         if (songChanged && snapshot.HasTrack && _dockLayout == DockLayout.RightTab && _immersive is null)
             TriggerEdgePeekIfTucked();
@@ -456,8 +465,8 @@ public partial class WidgetWindow : Window
         if (!_settings.OnlineLyrics || _demo) return;
         _lyricRequest?.Cancel(); _lyricRequest?.Dispose();
         var cancellation = _lyricRequest = new CancellationTokenSource();
-        ShowLyricsEmpty("Finding the words…", "Looking for a matching recording on LRCLIB.");
-        LyricSource.Text = "Connecting to LRCLIB…";
+        ShowLyricsEmpty("Finding the words…", "Searching LRCLIB, NetEase and Lyrics.ovh.");
+        LyricSource.Text = "Searching lyrics…";
         try
         {
             var result = await _lyrics.GetAsync(track, cancellation.Token);
@@ -472,7 +481,7 @@ public partial class WidgetWindow : Window
         LyricsEmpty.Visibility = Visibility.Visible;
         LyricsEmptyTitle.Text = title; LyricsEmptyDescription.Text = description;
         EnableLyricsButton.Visibility = _settings.OnlineLyrics || !_snapshot.HasTrack || _demo ? Visibility.Collapsed : Visibility.Visible;
-        LyricSource.Text = _settings.OnlineLyrics ? "LRCLIB · optional lyrics source" : "Online lyrics are off";
+        LyricSource.Text = _settings.OnlineLyrics ? "LRCLIB · NetEase · Lyrics.ovh" : "Online lyrics are off";
     }
     private void SetDocument(LyricDocument? document, string status)
     {
@@ -756,6 +765,7 @@ public partial class WidgetWindow : Window
         _settings = _settings with { OnlineLyrics = OnlineMenu.IsChecked == true };
         _lyricRequest?.Cancel();
         if (_settings.OnlineLyrics && _snapshot.HasTrack) _ = LoadOnlineLyricsAsync(CurrentTrack());
+        else if (!_demo && _snapshot.HasTrack && _localLyrics?.TryLoad(CurrentTrack()) is { Document: not null } localHit) SetDocument(localHit.Document, localHit.Status);
         else { _document = null; ShowLyricsEmpty("A little closer to the song.", "Online lyrics are off. Load your own LRC file from settings."); }
         ScheduleSave();
     }

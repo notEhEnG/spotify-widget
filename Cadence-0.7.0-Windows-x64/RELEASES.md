@@ -1,5 +1,15 @@
 # Cadence releases
 
+## 0.7.1 — 25 December 2026
+
+Upgrades automatic lyrics fetching to a 4-stage, zero-login/zero-cookie pipeline: local `app\data\lyrics\` auto-loading (`.lrc`/`.txt`), smart multi-pass LRCLIB matching (Spotify tag cleaning, multi-artist matching, tiered ±2s/±5s duration tolerance, and version-variant safety guard), NetEase Cloud Music synced `.lrc` fallback, and Lyrics.ovh unsynced plain-text fallback. Built with .NET SDK `10.0.404` targeting `net10.0-windows10.0.19041.0` (`win-x64`) and verified with offline core tests, live multi-provider lyrics checks, and offscreen WPF UI verification. Published as a **self-contained Windows x64 portable package** (`SelfContained=true`) — **no .NET Desktop Runtime installation is required**.
+
+Release assets (`v0.7.1`):
+- `Cadence-0.7.1-Windows-x64.zip` — self-contained portable app (`app\Cadence.exe`), launchers (`Start-Cadence.cmd`, `Preview-Cadence.cmd`, `Preview-Immersive.cmd`, `Preview-English.cmd`, `Install-Offline-Translator.cmd`), `scripts\Setup-English.ps1`, documentation (`README.md`, `CHANGELOG.md`, `RELEASES.md`, `docs\`).
+- `Cadence-0.7.1-Offline-Translator-Windows-x64.zip` — optional pre-bundled `Translator\` add-on (NLLB-200 distilled 600M CTranslate2 `int8`, CC BY-NC 4.0 + embedded Python 3.14.3); extract beside `app\`.
+- `SHA256SUMS.txt` — SHA-256 verification hashes for both archives and `app\Cadence.exe`.
+- `release-manifest.json` — machine-readable release metadata (version, SDK, verification counts, byte sizes, and SHA-256 hashes).
+
 ## 0.7.0 — 24 December 2026
 
 24 offline core behavioral checks (plus live LRCLIB check), 213 base / 223 bilingual offscreen WPF checks, and 13 native window-placement/dock checks passed. Built with .NET SDK `10.0.404` targeting `net10.0-windows10.0.19041.0` (`win-x64`). Published as a **self-contained Windows x64 portable package** (`SelfContained=true`) — **no .NET Desktop Runtime installation is required**.
