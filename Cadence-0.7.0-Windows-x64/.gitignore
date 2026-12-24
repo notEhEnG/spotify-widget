@@ -1,0 +1,21 @@
+# Local toolchains and caches
+.tools/
+
+# Build outputs, CI artifacts, and release staging
+**/bin/
+**/obj/
+**/output/
+**/artifacts/
+
+# Runtime user data, lyric caches, translations, and logs
+**/data/
+*.log
+
+# Local notes, IDE user state, and OS metadata
+PROJECT_MEMORY.md
+*.user
+*.suo
+.vs/
+desktop.ini
+Thumbs.db
+.DS_Store

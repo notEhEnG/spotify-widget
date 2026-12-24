@@ -1,85 +1,101 @@
-# Cadence — floating Spotify companion
+# Cadence
 
-A native Windows desktop widget for the Spotify desktop app. Shows now-playing track, artist,
-album and artwork, with playback controls and optional synchronized lyrics. It is a separate
-floating window, not a Win+G/Game Bar extension. This is an independent local prototype.
+**A native Windows 10/11 desktop companion for Spotify** — floating mini player, edge docking, synchronized lyrics, audio-reactive fullscreen visuals, and optional offline English subtitles, with zero Spotify login or API keys required.
 
-## Start
+<p align="center">
+  <img src="docs/assets/eclipse.png" alt="Cadence Immersive Fullscreen — Eclipse scene with Prism synced lyrics" width="880" />
+</p>
 
-Double-click **Start Cadence.cmd** in this folder. Keep its portable build folder intact.
-Spotify desktop should already be open; start a song there if the widget is waiting.
-No Spotify developer account, API key or separate Spotify login is used.
+<p align="center">
+  <a href="https://github.com/notEhEnG/spotify-widget/releases/latest"><strong>Download Latest Release (v0.7.0)</strong></a>
+  &nbsp;·&nbsp;
+  <a href="docs/INSTALLATION.md">Installation</a>
+  &nbsp;·&nbsp;
+  <a href="docs/IMMERSIVE-AND-LYRICS.md">Immersive &amp; Lyrics</a>
+  &nbsp;·&nbsp;
+  <a href="docs/BUILDING.md">Build from Source</a>
+  &nbsp;·&nbsp;
+  <a href="docs/TROUBLESHOOTING.md">Troubleshooting</a>
+</p>
 
-- **Mini / Artwork / Lyrics:** choose a view in More options → Settings or the tray menu. Mini is
-  360 × 202 by default. Compact makes the card 178 high.
-- **Waveform:** the cover supplies the colour of both wave layers and the playhead. The wave follows
-  playback position and pauses with the song. Reduce effects uses a plain seek track.
-- **Background:** turn Album background on to use the blurred cover. Missing artwork uses the dark card.
-- **Hide:** click the X, press Escape, or use the global shortcut. Hiding stops the animation timer.
-- **Restore:** double-click the music-note tray icon, or use its menu.
-- **Shortcut:** tries Ctrl+Alt+M, then Ctrl+Alt+Shift+M if the first is occupied. The active shortcut is shown in settings and the tray tooltip.
-- **Always on top:** toggle the pin button. Drag the header, song details or empty glass to reposition;
-  buttons and the timeline keep their normal actions. Drag just inside the bottom-right edge to
-  resize. Mini remembers its width separately from Artwork and Lyrics.
-- **Controls:** previous/play/pause/next and timeline seeking, when Spotify exposes those controls to Windows.
-  Shuffle and repeat appear when the active media session exposes both their state and control.
-  Repeat offers Off, All and One in More options. Click the time on the right to switch between
-  duration and time remaining. The checkmark marks a track locally. The speaker opens Windows sound settings.
-- **Keyboard:** Space plays/pauses when focus is not on a button/slider; focused buttons use normal Space activation. Focus the timeline and use Left/Right for 5-second seeks, Home/End for start/end. Ctrl+L opens Lyrics.
-- **More options:** use the three dots for playback, appearance, track copy and window actions.
-  Use arrows and Enter to select a row. Escape closes the popover and returns focus to the trigger.
-  Settings also includes waveform intensity and the option to start hidden in the tray.
-- **Quit:** choose Quit Cadence in settings or the tray menu. Closing the main window hides it instead of quitting.
+---
 
-## Lyrics
+## Screenshot Showcase
 
-Online lyrics are **off by default**. Enabling them sends only the current song's title, artist,
-album and duration to [LRCLIB](https://lrclib.net/docs). Spotify continues to play the music.
-Lyrics can be unavailable, unsynced, mismatched, or delayed. Missing data leaves controls working.
-The client checks title/artist/duration, cancels old track requests, caches in memory and honors
-provider cooldowns. No Spotify cookies or private Spotify endpoints are used.
+All screenshots below are rendered from Cadence's built-in offline demo fixtures (no personal Spotify data or commercial lyrics).
 
-For offline lyrics, use `Settings → Open lyrics file` and select a `.lrc` or `.txt` file. It applies
-to the current track only. The ± buttons adjust timing by half a second, within ±10 seconds.
-The included demo uses original fixture text, not commercial song lyrics.
+| Floating Mini Card | Inline Synchronized Lyrics |
+| :---: | :---: |
+| <img src="docs/assets/mini.png" alt="Cadence Mini view" width="360" /> | <img src="docs/assets/lyrics.png" alt="Cadence Lyrics view" width="420" /> |
 
-## Status and limits
+| Top-Center Dock | Immersive Vinyl Scene (`Album` Ink) |
+| :---: | :---: |
+| <img src="docs/assets/top-dock.png" alt="Cadence Top-Center Dock" width="360" /> | <img src="docs/assets/vinyl.png" alt="Cadence Immersive Vinyl scene" width="480" /> |
 
-Development version `0.2.0`, tested locally. See [VERIFICATION.md](VERIFICATION.md) for actual results and
-[the Mini preview](output/Cadence-click-feedback/ui/03-mini.png) or [overflow](output/Cadence-click-feedback/desktop/overflow.png). This is not claimed bug-free or proven
-faster than Game Bar. Longer listening sessions, sleep/resume and mixed-DPI monitors still need
-user trials. A floating desktop window is not an exclusive-fullscreen game overlay.
+### Offline Bilingual Subtitles (`Midnight` Scene)
 
-The desktop Spotify app is the default source. The settings option to include other Windows
-media apps is optional; browser tabs are not guaranteed to identify themselves as Spotify.
-Artwork, timeline accuracy and available controls depend on what the media app publishes.
-The optional lyrics service has its own availability and track coverage.
+<p align="center">
+  <img src="docs/assets/midnight-bilingual.png" alt="Cadence Midnight scene with offline English subtitles" width="380" />
+</p>
 
-## Privacy and files
+---
 
-The app stores preferences and track marks you add in `data/settings.jsonl` beside the executable.
-The journal preserves earlier snapshots. Playback history and lyrics remain in memory. Keep the
-app in a writable folder. Unexpected
-error type/message can be appended to `data/errors.log`; no song details are intentionally logged.
-Build caches and local QA output stay ignored by Git. See [handover](docs/HANDOVER.md).
+## Key Features
 
-## Build and test
+- **Flexible Floating Views** — Switch seamlessly between **Mini** (`360 × 178`, plus **Compact Mini** at `156` height), **Artwork**, **Lyrics**, and a sleek **Lyric Strip** pill (`Ctrl+Shift+L`). Toggle click-through **Ghost Mode** (`Ctrl+Alt+G`; hold `Alt` to temporarily interact).
+- **Smart Edge Docking** — Drag to the **top center** of any monitor to snap into a slim docked bar with expandable details, or drag to the **right edge** to tuck behind a minimal arrow tab with automatic track-change **Edge Peek**.
+- **Immersive Fullscreen Lyrics (`F11`)** — Six reactive scenes (**Eclipse**, **Vinyl**, **Afterglow**, **Midnight**, **Opal**, **Tide**), four lyric ink styles (**Prism**, **Album**, **Sweep**, **White**), and three reading layouts (**Flow**, **Focus**, **Scene**).
+- **Audio-Reactive Visuals** — Local WASAPI loopback spectrum analysis drives dual-layer waveform motion, bass-reactive light swells, and treble highlights without using a microphone. Respects **Reduce motion**.
+- **Synchronized Lyrics & Phrase Looping** — Opt-in [LRCLIB](https://lrclib.net/docs) integration with rounded ±2s duration matching, punctuation/abbreviation normalization, and automatic `/api/search` fallback. Import local `.lrc`/`.txt` files, save per-track timing offsets (±10s in 0.5s steps), click any synced line to seek, or press **`R`** in fullscreen to loop the current lyric phrase.
+- **Optional Offline English Subtitles** — Translate non-English lyrics locally on your CPU using Meta AI's NLLB-200 distilled 600M (CTranslate2 int8) over private anonymous pipes — zero cloud translation calls. Supports reviewed overrides in `data/translations/<fingerprint>.en.txt`.
+- **Playback & Audio Tools** — Built-in **Sleep Timer** (15 / 30 / 60 min), track-scoped **A–B Loop**, inline volume slider and Windows audio output device switcher, local track marks, plus shuffle, repeat, and playback rate controls whenever exposed by Windows media sessions.
 
-Requires Windows 11, .NET SDK `10.0.404` and the locked Windows SDK targeting packages.
-The user-facing portable build includes the .NET runtime and does not require an SDK install.
-This checkout has an isolated SDK under `.tools/dotnet-10.0.404/`; it does not replace system .NET.
+---
 
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts/Build.ps1
-```
+## Quick Start
 
-Build scripts preserve earlier output folders. Source logic is in `src/Cadence.Core`, native UI
-and media integration in `src/Cadence.Windows`, and behavioural tests in `tests/Cadence.Tests`.
-The active layout is `GlassWidgetWindow.xaml`; the original `WidgetWindow.xaml` remains preserved
-and excluded from WPF Page compilation. `--verify-drag` runs an explicit desktop demo interaction
-check, briefly moving its own window and restoring the cursor; it is not used in unattended CI.
-There is no server backend. Source-check CI builds on Windows with locked dependencies.
+Cadence `0.7.0` is shipped as a **self-contained portable Windows x64 archive** — **no `.NET` runtime installation is required**.
 
-See [contributing](CONTRIBUTING.md), [release procedure](RELEASES.md),
-[local delivery](docs/DEPLOYMENT.md), [maintenance](docs/MAINTENANCE.md),
-and [primary sources](docs/SOURCES.md).
+1. Go to [**Releases → Latest**](https://github.com/notEhEnG/spotify-widget/releases/latest) and download **`Cadence-0.7.0-Windows-x64.zip`**.
+2. Extract the ZIP to a writable folder (for example, `C:\Apps\Cadence-0.7.0-Windows-x64`).
+3. Open Spotify desktop and double-click **`Start-Cadence.cmd`**.
+   - Want to explore without Spotify? Try **`Preview-Cadence.cmd`**, **`Preview-Immersive.cmd`**, or **`Preview-English.cmd`**.
+4. *(Optional)* Enable **Offline English Subtitles** by either:
+   - Downloading **`Cadence-0.7.0-Offline-Translator-Windows-x64.zip`** from the same release and extracting its `Translator\` folder directly beside `app\`, **or**
+   - Running **`Install-Offline-Translator.cmd`** inside your extracted folder.
+5. *(Recommended)* Verify download integrity against **`SHA256SUMS.txt`** from the release page.
+
+For full setup, Windows SmartScreen guidance, upgrading with existing settings, and clean removal, see [**docs/INSTALLATION.md**](docs/INSTALLATION.md).
+
+---
+
+## Privacy & Architecture
+
+Cadence is built on native Windows APIs (`WPF` + `.NET 10`) with a local-first privacy model:
+
+| Area | Behavior |
+| --- | --- |
+| **Spotify Integration** | Reads the active Windows System Media Transport Controls (`SMTC`) session. No Spotify developer app, OAuth login, API keys, cookies, or private Spotify endpoints are used. |
+| **Online Lyrics** | **Off by default.** When explicitly enabled, sends only track title, artist, album, and rounded duration to `lrclib.net` with a polite User-Agent and `429` backoff. Cached locally in `data/lyrics-cache` when disk caching is enabled. |
+| **Audio Reactivity** | Uses local Windows WASAPI playback loopback (`AUDCLNT_STREAMFLAGS_LOOPBACK`) for in-memory FFT analysis only. Never opens a microphone or records audio. |
+| **Offline Translation** | Runs a local embedded Python 3.14.3 + CTranslate2 worker communicating exclusively over anonymous `stdin`/`stdout` pipes. Lyrics are never sent to a remote translation API or written to command-line arguments or logs. |
+| **Local Storage** | Portable files live beside `Cadence.exe` in `data/`: append-only preferences in `data/settings.jsonl`, optional lyric cache in `data/lyrics-cache/`, optional reviewed subtitles in `data/translations/`, and exception-only diagnostics in `data/errors.log` (no song metadata). |
+
+---
+
+## Documentation
+
+- [**Installation & Upgrading**](docs/INSTALLATION.md) — System requirements, portable ZIP setup, SmartScreen note, both Offline Translator install methods, upgrading without losing settings, and uninstalling.
+- [**Immersive Mode, Lyrics & Shortcuts**](docs/IMMERSIVE-AND-LYRICS.md) — Opt-in LRCLIB matching, local `.lrc`/`.txt` import, timing offsets, fullscreen scenes/inks/layouts, complete keyboard shortcut reference, and reviewed translation file format.
+- [**Building & Verifying from Source**](docs/BUILDING.md) — `.NET 10.0.404` SDK setup, locked restore, core tests, self-contained publish, `Build.ps1` / `Package-Release.ps1`, and CLI verification flags.
+- [**Troubleshooting**](docs/TROUBLESHOOTING.md) — SmartScreen, Spotify desktop vs. browser sessions, lyrics sync/matching, global hotkey fallback, acrylic/DPI, offline translator verification, and error logs.
+- [**Changelog**](Cadence-0.7.0-Windows-x64/CHANGELOG.md) & [**Release Notes**](Cadence-0.7.0-Windows-x64/RELEASES.md) — Version history and build verification records.
+- [**Contributing**](CONTRIBUTING.md) — Branching, verification expectations, and privacy rules for contributors.
+
+---
+
+## License & Attribution
+
+- **Cadence** is an independent desktop companion for Windows and is **not affiliated with, endorsed by, or sponsored by Spotify AB**.
+- **Offline English Translator Model:** Powered by Meta AI's [NLLB-200 distilled 600M](https://huggingface.co/facebook/nllb-200-distilled-600M), quantized to CTranslate2 `int8` by [myDubber](https://huggingface.co/mydubber-org/nllb-200-distilled-600M-ct2-int8). This model is distributed under the **Creative Commons Attribution-NonCommercial 4.0 International ([CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/))** license and is strictly for noncommercial use. The full model card and license are included inside `Translator/model/`.
+- **Optional Online Lyrics:** Provided by [LRCLIB](https://lrclib.net/docs) when explicitly opted in by the user.
