@@ -28,7 +28,9 @@ public partial class App : Application
             {
                 string folder = Path.Combine(AppContext.BaseDirectory, "data");
                 Directory.CreateDirectory(folder);
-                File.AppendAllText(Path.Combine(folder, "errors.log"), DateTimeOffset.UtcNow + " " + args.Exception.GetType().Name + ": " + args.Exception.Message + Environment.NewLine);
+                // Exception messages can contain a URL, OAuth response or private track metadata.
+                if (!verification && !demo && !probe)
+                    File.AppendAllText(Path.Combine(folder, "errors.log"), DateTimeOffset.UtcNow + " " + args.Exception.GetType().Name + Environment.NewLine);
             }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }

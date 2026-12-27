@@ -17,6 +17,8 @@ public partial class WidgetWindow
     private bool _immersiveMarked;
     private bool _spotifyVolume;
     internal string ImmersiveVolumeLabel { get; private set; } = "";
+    internal WidgetSettings ImmersivePreferences => _settings;
+    internal void ImmersiveNotice(string message) => _immersive?.Notify(message);
 
     internal (int Percent, bool Muted) ImmersiveVolume()
     {
@@ -32,12 +34,19 @@ public partial class WidgetWindow
         switch (command)
         {
             case "exit": scene.Close(); break;
+            case "library": scene.Library.SetOpen(!scene.Library.IsOpen); break;
+            case "next" when !_snapshot.CanNext:
+            case "previous" when !_snapshot.CanPrevious:
+            case "toggle" when !_snapshot.CanToggle:
+                scene.Notify("Playback control unavailable");
+                break;
             case "scene": ChangeVisualizer(); break;
             case "mark": ToggleTrackMark(this, new()); RenderPosition(); break;
             case "mute":
                 if (_spotifyVolume) Audio.ToggleSpotifyOrMasterMute(allowMasterFallback: false);
                 else Audio.ToggleMasterMute();
                 scene.Player.RefreshVolume();
+                scene.Notify(ImmersiveVolume().Muted ? "Muted" : "Sound on");
                 break;
             case "volume":
                 // Keep a gesture on the device/session that was labelled when it began.
@@ -55,6 +64,7 @@ public partial class WidgetWindow
     internal void ToggleEnglish()
     {
         _settings = _settings with { EnglishSubtitles = !_settings.EnglishSubtitles };
+        ImmersiveNotice(_settings.EnglishSubtitles ? "English subtitles on" : "English subtitles off");
         RenderPosition();
         ScheduleSave();
     }
@@ -66,6 +76,7 @@ public partial class WidgetWindow
         {
             ClearLoop();
             RenderPosition();
+            scene.Notify("Line loop off");
             return;
         }
         if (_loop != null || !_snapshot.CanSeek || _document is not { IsSynced: true } song) return;
@@ -96,16 +107,19 @@ public partial class WidgetWindow
         {
             _settings = _settings with { Visualizer = choice };
             scene.SelectVisualizer(choice);
+            scene.Notify("Scene · " + choice);
         }
         else if (ImmersivePicker.Layouts.Contains(choice) && choice != _settings.ImmersiveLayout)
         {
             _settings = _settings with { ImmersiveLayout = choice };
             scene.Lyrics.SetLayout(choice);
             scene.FitGallery();
+            scene.Notify("Layout · " + choice);
         }
         else if (ImmersivePicker.Inks.Contains(choice) && choice != _settings.LyricInk)
         {
             _settings = _settings with { LyricInk = choice };
+            scene.Notify("Lyric color · " + choice);
         }
         else return;
         scene.Picker.Select(_settings.Visualizer, _settings.ImmersiveLayout, _settings.LyricInk);
@@ -119,6 +133,11 @@ public partial class WidgetWindow
         int line = _document?.ActiveIndex(lyricTime) ?? -1;
         var art = LargeArtwork.Source as BitmapSource;
         scene.ReducedMotion = _settings.ReducedMotion;
+        int remaining = _sleep is { } sleep
+            ? (int)Math.Max(0, Math.Ceiling((sleep.EndsAt - DateTimeOffset.UtcNow).TotalSeconds)) : -1;
+        scene.UpdateHud(_settings, _snapshot, art, LyricSource.Text, _document, CurrentLyricOffset,
+            remaining, _loop is { IsPhrase: false }, _loop?.End.HasValue == true);
+        scene.Lyrics.Readability(_settings.LyricScale, _settings.Visualizer, art, _settings.BackgroundDim);
         scene.Player.Update(_snapshot, art, position, _immersiveMarked);
         scene.Player.UpdateLoop(_loop?.Start, _loop?.End);
         scene.Lyrics.CanSeek = _snapshot.CanSeek;
@@ -196,15 +215,12 @@ public partial class WidgetWindow
             scene.ShowActivated = false;
             scene.ShowInTaskbar = false;
             scene.Left = scene.Top = -20000;
+            // WPF otherwise caps an offscreen HWND to the host desktop's tracking limits.
+            scene.MinWidth = 1440;
+            scene.MinHeight = 900;
             scene.Width = 1440;
             scene.Height = 900;
         }
-        scene.PreviewKeyDown += async (_, e) =>
-        {
-            if (e.Key != Key.Space || e.KeyboardDevice.FocusedElement is Button || !_snapshot.CanToggle) return;
-            e.Handled = true;
-            if (!e.IsRepeat) await SendCommandAsync("toggle");
-        };
         scene.Closed += (_, _) =>
         {
             _immersive = null;
@@ -311,9 +327,12 @@ public partial class WidgetWindow
         Press(scene, Key.G);
         await scene.Picker.PreviewsReady;
         await Task.Delay(200);
-        Require(scene.Picker.IsOpen && scene.Picker.Choices.Count == 13 &&
-            scene.Lyrics.TranslatePoint(new Point(), scene).X >= scene.Picker.TranslatePoint(new Point(scene.Picker.ActualWidth, 0), scene).X,
-            "G opens six scene previews, three layouts and four ink options beside the lyrics");
+        scene.UpdateLayout();
+        Require(scene.Picker.IsOpen && scene.Picker.Choices.Count == 13,
+            "G opens six scene previews, three layouts and four ink options");
+        var wordsStart = scene.Lyrics.TranslatePoint(new Point(), scene).X;
+        var galleryEnd = scene.Picker.TranslatePoint(new Point(scene.Picker.ActualWidth, 0), scene).X;
+        Require(wordsStart >= galleryEnd, $"Gallery ends at {galleryEnd}, before the lyrics at {wordsStart}");
         ScreenshotElement((FrameworkElement)scene.Content, directory, "36-gallery");
         scene.Picker.Choices["Scene"].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Require(scene.Picker.IsOpen && !scene.Lyrics.IsVisible && _settings.ImmersiveLayout == "Scene", "Desktop picker stays open to compare scenes");
@@ -401,6 +420,8 @@ public partial class WidgetWindow
         Require(_loop is null, "Seeking beyond a phrase returns to normal playback");
         AdjustOffset(-0.5);
         Require(scene.Lyrics.CurrentLine?.Text == "Through the open window", "Paused seeks update immersive lyrics");
+        await VerifyLibraryAsync(scene, directory);
+        await VerifyHudAsync(scene, directory, Press);
         scene.ExitButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Require(_immersive is null && !scene.IsVisible && Topmost == _settings.AlwaysOnTop &&
             new Rect(Left, Top, Width, Height) == bounds && _settings.Mode == "Lyrics" &&
@@ -411,9 +432,14 @@ public partial class WidgetWindow
         OpenOverflow(this, new RoutedEventArgs());
         _overflowRows.Single(row => row.Label == "Immersive lyrics").Control.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         scene = _immersive ?? throw new InvalidOperationException("Immersive menu action failed.");
+        scene.MinWidth = 430;
+        scene.MinHeight = 820;
         scene.Width = 430;
         scene.Height = 820;
         await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Render);
+        scene.UpdateLayout();
+        Require(Math.Abs(scene.ActualWidth - 430) < 1 && Math.Abs(scene.ActualHeight - 820) < 1,
+            $"Portrait viewport is 430 × 820, measured {scene.ActualWidth} × {scene.ActualHeight}");
         await SendCommandAsync("next");
         Require(_overflowWindow is null && scene.ReducedMotion && scene.Lyrics.CurrentLine?.Text == "Rain on the windowsill",
             "More options opens from Mini, follows track changes and respects Reduce motion");
@@ -423,7 +449,16 @@ public partial class WidgetWindow
         Require(scene.Sparks.ActiveCount == 0, "Reduced motion suppresses interactive particles");
         scene.Player.Timeline.Value = 16;
         Require(scene.Player.WaveFront.Data != null, "Reduced motion keeps the visible fullscreen waveform");
+        scene.ClearNotice();
+        scene.UpdateLayout();
+        Require(scene.UtilityFits && scene.Player.LibraryButton.IsVisible, "Portrait lyric controls and library access fit");
         ScreenshotElement((FrameworkElement)scene.Content, directory, "32-portrait");
+        Press(scene, Key.F1);
+        scene.UpdateLayout();
+        Require(scene.HelpOpen && scene.HoldControls, "Portrait shortcut sheet holds the HUD open");
+        ScreenshotElement((FrameworkElement)scene.Content, directory, "54-shortcuts-portrait");
+        Press(scene, Key.Escape);
+        Require(!scene.HelpOpen && scene.IsVisible, "Escape dismisses portrait shortcut help first");
         Press(scene, Key.G);
         await scene.Picker.PreviewsReady;
         scene.UpdateLayout();
@@ -436,6 +471,7 @@ public partial class WidgetWindow
         Require(scene.Visualizer is VinylScene && ((VinylScene)scene.Visualizer).Rotation == 0,
             "Vinyl stays still under Reduce motion");
         Press(scene, Key.G);
+        scene.ClearNotice();
         ScreenshotElement((FrameworkElement)scene.Content, directory, "42-portrait-gallery");
         scene.Picker.Choices["Afterglow"].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         SetDocument(LrcParser.Parse("[00:00]A long line that wraps across the narrow screen without running into its neighbours"), "Local");
@@ -476,6 +512,8 @@ public partial class WidgetWindow
             {
                 using var json = System.Text.Json.JsonDocument.Parse(await System.IO.File.ReadAllTextAsync(_arguments[fixture + 1]));
                 var source = LrcParser.Parse(json.RootElement.GetProperty("SyncedLrc").GetString()!);
+                scene.MinWidth = 1440;
+                scene.MinHeight = 810;
                 scene.Width = 1440;
                 scene.Height = 810;
                 SetImmersiveView("Album");
@@ -524,5 +562,86 @@ public partial class WidgetWindow
         scene = _immersive!;
         HideWidget();
         Require(_immersive is null && !scene.IsVisible && !_tick.IsEnabled, "Hiding ends immersive playback rendering");
+    }
+
+    private async Task VerifyHudAsync(ImmersiveWindow scene, string directory, Action<Window, Key> press)
+    {
+        double originalSize = scene.Lyrics.CurrentLine!.FontSize;
+        double originalOffset = CurrentLyricOffset;
+        string originalScale = _settings.LyricScale;
+        double originalDim = _settings.BackgroundDim;
+        var doc = _document;
+        string source = LyricSource.Text;
+        press(scene, Key.H);
+        Require(_settings.PinHud && scene.HoldControls, "H keeps the HUD visible");
+        press(scene, Key.OemCloseBrackets);
+        Require(CurrentLyricOffset == originalOffset + .5 && scene.OffsetText == "+0.5s", "Timing strip follows the track offset");
+        scene.ClearNotice();
+        scene.UpdateLayout();
+        Require(scene.UtilityFits && scene.SourceLabel is "Demo" or "Local", "Source, timing and actions fit across the top");
+        ScreenshotElement((FrameworkElement)scene.Content, directory, "50-lyric-utility");
+        press(scene, Key.OemOpenBrackets);
+        Require(CurrentLyricOffset == originalOffset, "Bracket shortcuts move timing in both directions");
+        press(scene, Key.G);
+        scene.Picker.Larger.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        scene.Picker.Larger.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        scene.Picker.Dimmer.Value = 35;
+        Require(_settings.LyricScale == "ExtraLarge" && _settings.BackgroundDim == .35 && scene.HoldControls,
+            "Gallery size and dim controls apply live");
+        press(scene, Key.Escape);
+        SetImmersiveView("Opal");
+        DimScene(0);
+        scene.ClearNotice();
+        await Task.Delay(460);
+        scene.UpdateLayout();
+        Require(scene.Lyrics.CurrentLine!.FontSize > originalSize && scene.Lyrics.ScrimOpacity > .85,
+            "Extra Large lyrics and a strong scrim apply on Opal");
+        ScreenshotElement((FrameworkElement)scene.Content, directory, "51-opal-extra-large");
+        press(scene, Key.F1);
+        await Task.Delay(160);
+        scene.UpdateLayout();
+        Require(scene.HelpOpen && scene.HoldControls, "F1 displays shortcut help and holds controls");
+        ScreenshotElement((FrameworkElement)scene.Content, directory, "52-keyboard-shortcuts");
+        press(scene, Key.Escape);
+        Require(!scene.HelpOpen && scene.IsVisible, "Escape dismisses shortcuts before fullscreen");
+        StartSleepTimer(TimeSpan.FromMinutes(15), DateTimeOffset.UtcNow);
+        SetLoopStart();
+        ApplySnapshot(_snapshot with { Position = 62 });
+        SetLoopEnd();
+        RenderPosition();
+        scene.UpdateLayout();
+        Require(scene.SleepBadge.IsVisible && scene.LoopBadge.IsVisible, "Active timer and loop have separate controls");
+        ScreenshotElement((FrameworkElement)scene.Content, directory, "53-active-tools");
+        scene.SleepBadge.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        scene.LoopBadge.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Require(_sleep == null && _loop == null && !scene.SleepBadge.IsVisible && !scene.LoopBadge.IsVisible,
+            "Fullscreen badges cancel their own playback tool");
+        ApplySnapshot(_snapshot with { Position = 54 });
+        _settings = _settings with { LyricScale = originalScale, BackgroundDim = originalDim };
+        SetImmersiveView("Afterglow");
+        SetDocument(null, "No lyrics found");
+        scene.ClearNotice();
+        await Task.Delay(450);
+        scene.UpdateLayout();
+        Require(scene.SourceLabel == "Missing" && scene.MissingActions, "Missing lyrics offer retry and import");
+        ScreenshotElement((FrameworkElement)scene.Content, directory, "55-missing-lyrics");
+        await LoadImmersiveFileAsync(scene);
+        Require(scene.SourceLabel == "Local" && scene.Lyrics.CurrentLine != null, "Demo import loads an offline local fixture");
+        await RetryImmersiveAsync();
+        Require(scene.Lyrics.CurrentLine != null, "Demo retry restores the fixture without a network request");
+        press(scene, Key.H);
+        Require(!_settings.PinHud, "H releases the pinned HUD");
+        await Task.Delay(3120);
+        Require(scene.ControlsHidden, "Released HUD returns to idle");
+        await SendCommandAsync("next");
+        await Task.Delay(180);
+        scene.UpdateLayout();
+        Require(scene.ShowingTrack && scene.ControlsHidden && scene.ForceCursor,
+            "Song changes show a quiet corner notice without revealing the player");
+        ScreenshotElement((FrameworkElement)scene.Content, directory, "56-now-playing");
+        await SendCommandAsync("previous");
+        ApplySnapshot(_snapshot with { Position = 54, Playing = false });
+        SetDocument(doc, source);
+        press(scene, Key.Tab);
     }
 }

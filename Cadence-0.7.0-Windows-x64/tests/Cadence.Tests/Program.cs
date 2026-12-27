@@ -37,6 +37,8 @@ await Check("LRC supports timestamps, fractions, multiple stamps and metadata", 
     Assert(lrc.Lines.Count == 4, "line count"); Assert(lrc.Lines[0].Seconds == 1.5, "tenths");
     Assert(lrc.Lines[1].Seconds == 2.12 && lrc.Lines[2].Seconds == 3.05, "sort and hundredths");
     Assert(lrc.Lines[3].Text == "", "blank lyric preserved");
+    var mixed = LrcParser.Parse("[00:01]One\r[00:02]Two\r\n[00:03]Three");
+    Assert(mixed.Lines.Select(line => line.Text).SequenceEqual(["One", "Two", "Three"]), "mixed line endings");
 }));
 await Check("LRC offsets and duplicate timestamps stay deterministic", () => Sync(() =>
 {
@@ -49,6 +51,7 @@ await Check("Unsynced and malformed lyrics have usable fallback", () => Sync(() 
 {
     var plain = LrcParser.Parse("Just words\nMore words"); Assert(!plain.IsSynced && plain.PlainText == "Just words\nMore words", "plain text");
     var invalid = LrcParser.Parse("[00:99.00]bad timestamp"); Assert(!invalid.IsSynced, "reject invalid seconds");
+    Assert(!LrcParser.Parse("[\uFF10\uFF10:01]bad digits").IsSynced, "non-ASCII timestamp falls back safely");
     Assert(new LyricDocument([]).ActiveIndex(4) == -1, "empty lookup");
 }));
 await Check("Lyrics matching rejects different recording, artist and duration", () => Sync(() =>
@@ -96,7 +99,9 @@ await Check("Online lookup encodes metadata, identifies client and caches per tr
     Assert(result.Document?.IsSynced == true && cached.Document == result.Document, "synced response");
     Assert(handler.Count == 1, "only one request");
     Assert(handler.Uri!.Host == "lrclib.net" && handler.Uri.Query.Contains("duration=180"), "exact provider and duration");
-    Assert(handler.UserAgent.Contains("Cadence/0.7.1"), "client identified");
+    Assert(handler.UserAgent.Contains("Cadence/0.8.0"), "client identified");
+    await client.GetAsync(identity, default, refresh: true);
+    Assert(handler.Count == 2, "explicit retry bypasses a cached result");
 });
 await Check("Provider 404 is a normal unavailable state", async () =>
 {
@@ -428,6 +433,67 @@ await Check("Local lyric library auto-loads Artist - Title, Title - Artist, sani
     Assert(new LocalLyricLibrary(Path.Combine(libDir, "does-not-exist")).TryLoad(identity) is null, "missing directory returns null safely");
 });
 
+await Check("Valid web and URI pins normalize without tracking parameters", () => Sync(() =>
+{
+    const string id = "12345678901234567890Ab";
+    foreach (var kind in new[] { "album", "track", "playlist" })
+    {
+        string canonical = $"spotify:{kind}:{id}";
+        Assert(PinnedPlaylistStore.ParseUri($" https://open.spotify.com/{kind}/{id}?si=discard ") == canonical, "web");
+        Assert(PinnedPlaylistStore.ParseUri(canonical) == canonical, "app");
+    }
+    foreach (var bad in new[] { "spotify:track:short", $"https://open.spotify.com.evil/track/{id}",
+        $"https://open.spotify.com@other.com/track/{id}", $"spotify:track:{id}\n", $"spotify:artist:{id}", $"http://open.spotify.com/album/{id}" })
+        Assert(PinnedPlaylistStore.ParseUri(bad) is null, "must reject invalid links");
+}));
+await Check("Pin ordering, rename, removal, rejection and recovery survive reload", () => Sync(() =>
+{
+    string file = Path.Combine(Path.GetTempPath(), $"cadence-pins-{Guid.NewGuid():N}.json");
+    var pins = new PinnedPlaylistStore(file);
+    try
+    {
+        pins.Pin("First", "spotify:playlist:0000000000000000000001");
+        pins.Pin("Second", "spotify:track:0000000000000000000002");
+        pins.Move(1, 0);
+        pins.Rename(0, " One ");
+        var saved = new PinnedPlaylistStore(file);
+        saved.Reload();
+        Assert(saved.Items[0].Name == "One" && saved.Items[1].Name == "First", "order");
+        try { saved.Pin("Again", saved.Items[0].Uri); throw new Exception("duplicate accepted"); }
+        catch (ArgumentException) { }
+        saved.Remove(1);
+        pins.Reload();
+        Assert(pins.Items.Count == 1, "remove");
+        File.WriteAllText(file, "[");
+        try { pins.Reload(); throw new Exception("bad file accepted"); }
+        catch (System.Text.Json.JsonException) { }
+        Assert(pins.Items.Count == 1 && File.ReadAllText(file) == "[", "preserve malformed file");
+    }
+    finally { File.Delete(file); }
+}));
+await Check("0.7.x journal migration, display bounds and opt-in defaults", async () =>
+{
+    var path = Path.Combine(Path.GetTempPath(), $"cadence-migration-{Guid.NewGuid():N}.jsonl");
+    try
+    {
+        await File.WriteAllTextAsync(path, "{\"Mode\":\"Strip\",\"MarkedTracks\":[\"abc\"],\"GhostMode\":true}\n{");
+        var journal = new SettingsJournal(path);
+        var prior = journal.Load();
+        Assert(prior.GhostMode && prior.MarkedTracks.Single() == "abc" && prior.Mode == "Strip", "legacy");
+        Assert(prior.GhostOpacity == .78 && prior.LyricScale == "Medium" && !prior.PinHud && !prior.SyncSpotifyLikes, "defaults");
+        await journal.SaveAsync(prior with { LyricScale = "ExtraLarge", BackgroundDim = 2,
+            ImmersiveMonitor = "  DISPLAY2 ", GhostOpacity = .05, CardOpacity = 1.7, PinHud = true, SyncSpotifyLikes = true });
+        var next = journal.Load();
+        Assert(next.LyricScale == "ExtraLarge" && next.GhostOpacity == .35 && next.CardOpacity == 1 &&
+            next.BackgroundDim == .65 && next.ImmersiveMonitor == "DISPLAY2" && next.PinHud && next.SyncSpotifyLikes, "roundtrip");
+        var invalid = (next with { LyricScale = "XXS", BackgroundDim = double.NaN, CardOpacity = double.PositiveInfinity,
+            GhostOpacity = 1, ImmersiveMonitor = "\0" }).Sanitize();
+        Assert(invalid is { LyricScale:"Medium", BackgroundDim:0, CardOpacity:.86, GhostOpacity:.90, ImmersiveMonitor:"" }, "sanitize");
+    }
+    finally { File.Delete(path); }
+});
+await Check("Spotify authorization, session encryption, API behavior and offline fixtures", SpotifyTests.Run);
+await Check("Immersive shortcut dispatch and adaptive readability", () => Sync(ImmersiveTests.Run));
 Console.WriteLine($"RESULT: {passed} passed, {failed} failed. No network or live playback commands used.");
 if (args.Contains("--live-lyrics"))
 {

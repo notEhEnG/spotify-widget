@@ -20,6 +20,13 @@ public sealed record WidgetSettings
     public string[] MarkedTracks { get; init; } = [];
     public bool AlwaysOnTop { get; init; } = true;
     public bool GhostMode { get; init; }
+    public double GhostOpacity { get; init; } = 0.78;
+    public double CardOpacity { get; init; } = 0.86;
+    public string LyricScale { get; init; } = "Medium";
+    public double BackgroundDim { get; init; }
+    public bool PinHud { get; init; }
+    public string ImmersiveMonitor { get; init; } = "";
+    public bool SyncSpotifyLikes { get; init; }
     public bool TrackPeekWhenTucked { get; init; } = true;
     public bool RememberDock { get; init; }
     public string LastDock { get; init; } = "Floating";
@@ -64,7 +71,13 @@ public sealed record WidgetSettings
             WaveIntensity = WaveIntensity is "Off" or "Subtle" or "Normal" ? WaveIntensity : "Normal",
             WaveColors = WaveColors is "Album" or "Sunset" or "Aurora" or "Prism" ? WaveColors : "Album",
             LastDock = LastDock is "Floating" or "TopPlayer" or "RightTab" ? LastDock : "Floating",
-            MarkedTracks = MarkedTracks ?? [],
+            MarkedTracks = MarkedTracks?.Where(key => !string.IsNullOrWhiteSpace(key)).Distinct(StringComparer.Ordinal).ToArray() ?? [],
+            GhostOpacity = double.IsFinite(GhostOpacity) ? Math.Clamp(GhostOpacity, 0.35, 0.90) : 0.78,
+            CardOpacity = double.IsFinite(CardOpacity) ? Math.Clamp(CardOpacity, 0.5, 1) : 0.86,
+            LyricScale = LyricScale is "Small" or "Large" or "ExtraLarge" ? LyricScale : "Medium",
+            BackgroundDim = double.IsFinite(BackgroundDim) ? Math.Clamp(BackgroundDim, 0, 0.65) : 0,
+            ImmersiveMonitor = ImmersiveMonitor is { Length: > 0 and <= 128 } monitor &&
+                !monitor.Any(char.IsControl) ? monitor.Trim() : "",
             Width = double.IsFinite(Width) ? Math.Clamp(Width, 340, MaximumWidth) : 560,
             MiniWidth = double.IsFinite(MiniWidth) ? Math.Clamp(MiniWidth, MinimumMiniWidth, MaximumWidth) : DefaultMiniWidth,
             StripWidth = double.IsFinite(StripWidth) ? Math.Clamp(StripWidth, MinimumStripWidth, MaximumWidth) : DefaultStripWidth,

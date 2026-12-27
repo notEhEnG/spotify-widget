@@ -255,8 +255,8 @@ public partial class WidgetWindow
 
     private void ToggleTrackMark(object sender, RoutedEventArgs e)
     {
-        if (MarkKey is not { } key) return;
-        bool marked = _settings.MarkedTracks.Contains(key, StringComparer.Ordinal);
+        if (SpotifyMarkBusy || MarkKey is not { } key) return;
+        bool marked = SpotifyMarkActive || _settings.MarkedTracks.Contains(key, StringComparer.Ordinal);
         _settings = _settings with
         {
             MarkedTracks = marked
@@ -265,21 +265,26 @@ public partial class WidgetWindow
         };
         UpdateTrackMark();
         ScheduleSave();
+        OnLocalMarkChanged(!marked);
     }
 
     private void UpdateTrackMark()
     {
         var key = MarkKey;
-        MarkButton.IsEnabled = key is not null;
-        bool marked = key is not null && _settings.MarkedTracks.Contains(key, StringComparer.Ordinal);
+        MarkButton.IsEnabled = key is not null && !SpotifyMarkBusy;
+        bool liked = key is not null && SpotifyMarkActive;
+        bool marked = key is not null && (liked || _settings.MarkedTracks.Contains(key, StringComparer.Ordinal));
         _immersiveMarked = marked;
-        if (marked) MarkCircle.SetResourceReference(Border.BackgroundProperty, "CardAccentBrush");
+        if (liked) MarkCircle.Background = Brushes.SpringGreen;
+        else if (marked) MarkCircle.SetResourceReference(Border.BackgroundProperty, "CardAccentBrush");
         else MarkCircle.ClearValue(Border.BackgroundProperty);
+        MarkGlyph.Text = marked ? "\uE73E" : "\uE710";
         MarkGlyph.Foreground = marked ? Brushes.Black : Brushes.White;
-        string label = marked ? "Unmark track on this PC" : "Mark track on this PC";
+        string label = SpotifyMarkBusy ? "Updating Spotify…" : liked ? "Liked on Spotify" :
+            marked ? "Unmark track on this PC" : "Mark track on this PC";
         MarkButton.ToolTip = label;
         AutomationProperties.SetName(MarkButton, label);
-        AutomationProperties.SetItemStatus(MarkButton, marked ? "Marked on this PC" : "Unmarked");
+        AutomationProperties.SetItemStatus(MarkButton, liked ? "Liked on Spotify" : marked ? "Marked on this PC" : "Unmarked");
     }
 
     private async void OpenSoundSettings(object sender, RoutedEventArgs e)

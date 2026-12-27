@@ -1,6 +1,6 @@
 # Building & Verifying from Source
 
-This guide explains how to build, test, verify, and package Cadence `0.7.0` from source on Windows.
+Build Cadence `0.8.0` on Windows using the solution inside the existing `Cadence-0.7.0-Windows-x64` source directory. The directory name is retained for compatibility with scripts and CI.
 
 ---
 
@@ -21,10 +21,10 @@ This guide explains how to build, test, verify, and package Cadence `0.7.0` from
 ```text
 Cadence-0.7.0-Windows-x64/
 ├── Cadence.slnx                  # Solution file (Cadence.Core, Cadence.Windows, Cadence.Tests)
-├── Directory.Build.props         # Version 0.7.0, TreatWarningsAsErrors, RestorePackagesWithLockFile
+├── Directory.Build.props         # Version 0.8.0, TreatWarningsAsErrors, RestorePackagesWithLockFile
 ├── global.json                   # Pins .NET SDK 10.0.404
 ├── src/
-│   ├── Cadence.Core/             # Target: net10.0 (clock, LRC parser, LRCLIB client, cache, spectrum, settings, EnglishLines)
+│   ├── Cadence.Core/             # net10.0, playback, lyrics, settings, pins and optional Spotify client
 │   └── Cadence.Windows/          # Target: net10.0-windows10.0.19041.0, win-x64, SelfContained=true (WPF UI, SMTC, WASAPI, scenes, english.py)
 ├── tests/
 │   └── Cadence.Tests/            # Standalone behavioral test runner (zero external test framework overhead)
@@ -47,10 +47,10 @@ dotnet restore Cadence.slnx --locked-mode
 # 2. Build Release solution (warnings are treated as errors)
 dotnet build Cadence.slnx -c Release --no-restore
 
-# 3. Run offline core behavioral test suite (24 checks, zero network or live Spotify calls)
+# 3. Run offline checks, including mocked Spotify responses and Windows DPAPI
 dotnet run --project tests/Cadence.Tests -c Release --no-build
 
-# Optional: save JSON test report or run the opt-in public LRCLIB smoke check
+# Optional JSON report or live public lyrics-provider checks
 dotnet run --project tests/Cadence.Tests -c Release --no-build -- --report artifacts/core-tests.json
 dotnet run --project tests/Cadence.Tests -c Release --no-build -- --live-lyrics
 
@@ -67,6 +67,10 @@ dotnet publish src/Cadence.Windows -c Release --no-restore -o artifacts/Cadence
 - `<PublishSingleFile>false</PublishSingleFile>`
 
 The resulting `artifacts/Cadence/` folder contains `Cadence.exe`, `english.py`, and the bundled `.NET 10` Windows desktop runtime DLLs so end users need no separate runtime installation.
+
+The locked `System.Security.Cryptography.ProtectedData` 10.0.15 package provides the managed interface to Windows DPAPI. Cadence uses `DataProtectionScope.CurrentUser` for the optional Spotify session. Keep the lock files in sync with package changes.
+
+The source launchers use `output\Cadence-0.8.0-Windows-x64\Cadence.exe`. A manual publish to `artifacts\Cadence` is independent of that folder.
 
 ---
 
@@ -86,14 +90,14 @@ Optional parameters:
 
 ### 2. Reproducible Release Packaging (`scripts/Package-Release.ps1`)
 
-Creates the clean distribution bundles under `output/release-0.7.0/`:
-- `Cadence-0.7.0-Windows-x64.zip` — portable self-contained app, launchers (`Start-Cadence.cmd`, `Preview-*.cmd`, `Install-Offline-Translator.cmd`), `scripts\Setup-English.ps1`, `README.md`, `CHANGELOG.md`, `RELEASES.md`, and `docs\`. Strictly excludes personal `data\`, `PROJECT_MEMORY.md`, and temporary artifacts.
-- `Cadence-0.7.0-Offline-Translator-Windows-x64.zip` — optional pre-bundled `Translator\` add-on archive (extracts directly beside `app\`).
+The default output is `output/release-0.8.0/`. The translator add-on requires a prepared `output/Translator/` folder. Use `-SkipTranslator` for a portable-only package.
+- `Cadence-0.8.0-Windows-x64.zip` — portable self-contained app, launchers (`Start-Cadence.cmd`, `Preview-*.cmd`, `Install-Offline-Translator.cmd`), `scripts\Setup-English.ps1`, `README.md`, `CHANGELOG.md`, `RELEASES.md`, and `docs\`. Strictly excludes personal `data\`, `PROJECT_MEMORY.md`, and temporary artifacts.
+- `Cadence-0.8.0-Offline-Translator-Windows-x64.zip` — optional pre-bundled `Translator\` add-on archive (extracts directly beside `app\`).
 - `SHA256SUMS.txt` — SHA-256 hashes for both ZIPs and `app\Cadence.exe`.
 - `release-manifest.json` — build metadata, SDK version, test summary, file sizes, and hashes.
 
 ```powershell
-.\scripts\Package-Release.ps1
+.\scripts\Package-Release.ps1 -Version 0.8.0
 ```
 
 ### 3. Provisioning or Verifying the Local Translator (`scripts/Setup-English.ps1`)
@@ -103,7 +107,7 @@ Creates the clean distribution bundles under `output/release-0.7.0/`:
 .\scripts\Setup-English.ps1
 
 # Provision into a custom parent directory (parent of the folder containing Cadence.exe)
-.\scripts\Setup-English.ps1 -OutputRoot "C:\Apps\Cadence-0.7.0-Windows-x64"
+.\scripts\Setup-English.ps1 -OutputRoot "C:\Apps\Cadence-0.8.0-Windows-x64"
 
 # Verify hashes, Authenticode signature, and Python/CTranslate2 imports without downloading
 .\scripts\Setup-English.ps1 -VerifyOnly
@@ -113,29 +117,31 @@ Creates the clean distribution bundles under `output/release-0.7.0/`:
 
 ## CLI Flags & Verification Modes
 
-`Cadence.exe` supports built-in preview, read-only probe, and automated verification flags. All verification and demo modes use local fixtures and **never send commands to a live Spotify session or overwrite `data/settings.jsonl`**.
+The regular offline tests use an injected HTTP handler and simulated OAuth callback. They exercise PKCE, DPAPI on Windows, token refresh, rate limits and API commands without an account. The separate `--live-lyrics` test contacts public lyrics providers. It does not authorize Spotify.
+
+The `--demo` and `--verify-ui` paths use a sample library and simulated startup preferences. They do not read the live Spotify token file, register Windows startup or send playback commands. Use `--probe` separately to inspect the real Windows media session.
 
 | Flag | Description |
 | --- | --- |
-| `--replace` | Signals an already-running Cadence instance (same live or demo mutex) to save and exit gracefully, then takes over after up to 15 seconds. Used by all `.cmd` launchers. |
+| `--replace` | Signals an already-running Cadence instance (same live or demo mutex) to save and exit gracefully, then takes over after up to 15 seconds. Used by the app and preview launchers. |
 | `--demo` | Runs in offline fixture mode with two built-in demo tracks (`Sign · Aimer` and an alternate cover/track), original fixture lyrics, and a simulated playback clock. |
 | `--immersive` | Combined with `--demo`, opens directly into fullscreen **Eclipse** immersive lyrics. |
 | `--bilingual` | Combined with `--demo --immersive`, opens fullscreen **Midnight** with the built-in Japanese fixture and **English subtitles** enabled. |
 | `--probe` | Read-only live integration probe against the active Windows SMTC session. Writes `live-probe.json` (connection state, source app, tray/hotkey checks, working set) without modifying playback or sending lyrics requests. Exits `0` if a track is active, `2` if waiting. |
 | `--verify-current-transport` | Optional companion to `--probe` that confirms current state/position/repeat calls without changing the active song. |
-| `--verify-ui` | Runs the headless offscreen WPF visual & behavioral suite (213 checks) rendering real WPF visuals and saving PNG screenshots + `ui-verification.json`. Exits `0` on `PASS`. |
+| `--verify-ui` | Exercises offscreen WPF rendering with local fixtures and writes PNGs and `ui-verification.json`. Inspect the library, queue, monitor layout, shortcuts and Ghost Mode captures alongside the report. |
 | `--output <dir>` | Sets the output directory for `--verify-ui`, `--verify-dock`, `--verify-drag`, or `--probe` reports and screenshots. |
 | `--verify-english` | Combined with `--verify-ui`, additionally tests the live offline `Translator\` Python/NLLB-200 worker against the built-in Japanese fixture (requires `Translator\` beside the app folder). |
 | `--verify-drag` | Exercises real desktop drag handling against the demo window without touching live playback. |
-| `--verify-dock` | Runs native HWND window-placement and docking verification (13 checks: right-edge tab tuck, top-center dock, details expand/collapse, fullscreen monitor bounds, keyboard focus cue, work-area clamping) and writes `native-dock-verification.json`. |
+| `--verify-dock` | Runs native HWND window-placement and docking verification (right-edge tab tuck, top-center dock, details expand/collapse, fullscreen monitor bounds, keyboard focus cue, work-area clamping) and writes `native-dock-verification.json`. |
 
 ### Example Verification Runs
 
 ```powershell
-# Offscreen UI verification (base 213 checks)
+# Offscreen UI verification
 Start-Process .\artifacts\Cadence\Cadence.exe -ArgumentList '--verify-ui --output artifacts/ui' -Wait -WindowStyle Hidden
 
-# Native HWND dock & fullscreen bounds verification (13 checks)
+# Native HWND dock and fullscreen bounds verification
 Start-Process .\artifacts\Cadence\Cadence.exe -ArgumentList '--verify-dock --output artifacts/dock' -Wait -WindowStyle Hidden
 
 # Read-only live Spotify/SMTC session probe

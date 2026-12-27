@@ -28,6 +28,7 @@ namespace Cadence.Windows;
 public partial class WidgetWindow : Window
 {
     private readonly bool _demo, _verify;
+    internal ModifierKeys? VerificationModifiers => _verify ? ModifierKeys.None : null;
     private readonly string[] _arguments;
     private readonly SettingsJournal _journal = new(Path.Combine(AppContext.BaseDirectory, "data", "settings.jsonl"));
     private readonly MediaBridge _media = new();
@@ -74,6 +75,7 @@ public partial class WidgetWindow : Window
         {
             if (!value) { _settingsWindow?.Hide(); return; }
             if (SettingsOpen) { _settingsWindow!.Activate(); return; }
+            RefreshStartupState();
             if (_settingsWindow is null)
             {
                 SettingsHost.Child = null;
@@ -131,6 +133,8 @@ public partial class WidgetWindow : Window
         PinMenu.IsChecked = _settings.AlwaysOnTop;
         StartHiddenMenu.IsChecked = _settings.StartHidden;
         InitializeV07Features();
+        InitializeWidgetPreferences();
+        AddSpotifySettings(SpotifySettingsPanel);
         SyncWaveControls();
         BuildWaveColorChoices();
         AutomationProperties.SetItemStatus(MoreButton, "Collapsed");
@@ -271,6 +275,9 @@ public partial class WidgetWindow : Window
     {
         bool playbackChanged = _snapshot.HasTrack && snapshot.HasTrack && _snapshot.Playing != snapshot.Playing;
         bool songChanged = !snapshot.IsSameTrack(_snapshot);
+        bool artChanged = !ReferenceEquals(_artBytes, snapshot.Artwork);
+        if (songChanged)
+            BeginTrackTransition(snapshot.HasTrack && (_snapshot.Title != snapshot.Title || _snapshot.Artist != snapshot.Artist));
         if (songChanged || !snapshot.CanSeek || (_loop is { } activeLoop &&
             (activeLoop.End ?? activeLoop.Start + 2) > snapshot.Duration)) ClearLoop();
         if (_sleep is { } sleep && (!snapshot.HasTrack || sleep.Session.Source != snapshot.Source))
@@ -292,7 +299,6 @@ public partial class WidgetWindow : Window
         TrackTitle.Text = snapshot.HasTrack ? snapshot.Title : "Waiting for playback";
         TrackArtist.Text = snapshot.HasTrack && !string.IsNullOrWhiteSpace(snapshot.Artist) ? "  ·  " + snapshot.Artist : "";
         TrackLine.ToolTip = snapshot.HasTrack ? TrackTitle.Text + TrackArtist.Text : snapshot.Message;
-        if (songChanged && snapshot.HasTrack) RevealContent(TrackLine);
         PreviousButton.IsEnabled = snapshot.CanPrevious;
         NextButton.IsEnabled = snapshot.CanNext;
         PlayButton.IsEnabled = snapshot.CanToggle;
@@ -321,7 +327,7 @@ public partial class WidgetWindow : Window
         AutomationProperties.SetName(DockPlayButton, snapshot.Playing ? "Pause" : "Play");
         DockTrackArtist.Text = snapshot.HasTrack ? snapshot.Artist : "";
         DockTrackArtist.Visibility = string.IsNullOrWhiteSpace(DockTrackArtist.Text) ? Visibility.Collapsed : Visibility.Visible;
-        if (!ReferenceEquals(_artBytes, snapshot.Artwork))
+        if (artChanged)
         {
             _artBytes = snapshot.Artwork;
             BitmapImage? art = null;
@@ -335,14 +341,10 @@ public partial class WidgetWindow : Window
                 }
                 catch (Exception error) when (error is NotSupportedException or ArgumentException or IOException or FileFormatException) { art = null; }
             }
+            BeginArtworkTransition(art);
             LargeArtwork.Source = BackdropArtwork.Source = art;
             ApplyArtworkAccent(art);
             UpdateBackdrop();
-            if (art is not null && !_settings.ReducedMotion && IsVisible && !_cardMoving)
-            {
-                var fade = new DoubleAnimation(0.35, 1, TimeSpan.FromMilliseconds(180));
-                LargeArtwork.BeginAnimation(OpacityProperty, fade);
-            }
         }
         var track = new TrackIdentity(snapshot.Title, snapshot.Artist, snapshot.Album, snapshot.Duration);
         if (track.Key != _trackKey)
@@ -363,6 +365,8 @@ public partial class WidgetWindow : Window
                 if (_settings.OnlineLyrics && snapshot.HasTrack && IsVisible && !_demo) _ = LoadOnlineLyricsAsync(track);
             }
         }
+        if (songChanged) OnLibraryTrackChanged();
+        else if (artChanged) OnLibraryArtworkChanged();
         if (songChanged && snapshot.HasTrack && _dockLayout == DockLayout.RightTab && _immersive is null)
             TriggerEdgePeekIfTucked();
         RefreshAudioCaptureState();
@@ -460,16 +464,16 @@ public partial class WidgetWindow : Window
             StripSubLyric.Visibility = string.IsNullOrWhiteSpace(_snapshot.Artist) ? Visibility.Collapsed : Visibility.Visible;
         }
     }
-    private async Task LoadOnlineLyricsAsync(TrackIdentity track)
+    private async Task LoadOnlineLyricsAsync(TrackIdentity track, bool refresh = false)
     {
-        if (!_settings.OnlineLyrics || _demo) return;
+        if (!_settings.OnlineLyrics || _demo || _verify || _disposed) return;
         _lyricRequest?.Cancel(); _lyricRequest?.Dispose();
         var cancellation = _lyricRequest = new CancellationTokenSource();
         ShowLyricsEmpty("Finding the words…", "Searching LRCLIB, NetEase and Lyrics.ovh.");
         LyricSource.Text = "Searching lyrics…";
         try
         {
-            var result = await _lyrics.GetAsync(track, cancellation.Token);
+            var result = await _lyrics.GetAsync(track, cancellation.Token, refresh);
             if (cancellation.IsCancellationRequested || track.Key != _trackKey || !_settings.OnlineLyrics || _disposed) return;
             SetDocument(result.Document, result.Status);
         }
@@ -672,9 +676,11 @@ public partial class WidgetWindow : Window
     }
     private void UpdateBackdrop()
     {
+        CardBase.Opacity = ArtworkShade.Opacity = _settings.CardOpacity;
         BackdropArtwork.Visibility = _settings.BackgroundStyle == "Album" && BackdropArtwork.Source is not null ? Visibility.Visible : Visibility.Collapsed;
         BackdropArtwork.Opacity = _settings.Mode == "Mini" ? 1 : 0.76;
         ArtworkShade.Visibility = BackdropArtwork.Visibility;
+        OutgoingBackdrop.Visibility = BackdropArtwork.Visibility;
         UpdateSettingsChoice(BackgroundGlassButton, _settings.BackgroundStyle == "Glass");
         UpdateSettingsChoice(BackgroundAlbumButton, _settings.BackgroundStyle == "Album");
     }
@@ -764,13 +770,14 @@ public partial class WidgetWindow : Window
     {
         _settings = _settings with { OnlineLyrics = OnlineMenu.IsChecked == true };
         _lyricRequest?.Cancel();
+        if (_demo || _verify) return;
         if (_settings.OnlineLyrics && _snapshot.HasTrack) _ = LoadOnlineLyricsAsync(CurrentTrack());
         else if (!_demo && _snapshot.HasTrack && _localLyrics?.TryLoad(CurrentTrack()) is { Document: not null } localHit) SetDocument(localHit.Document, localHit.Status);
         else { _document = null; ShowLyricsEmpty("A little closer to the song.", "Online lyrics are off. Load your own LRC file from settings."); }
         ScheduleSave();
     }
     private void EnableLyricsClicked(object sender, RoutedEventArgs e) { SettingsOpen = true; OnlineMenu.Focus(); }
-    private void RetryLyrics(object sender, RoutedEventArgs e) { if (_snapshot.HasTrack && _settings.OnlineLyrics) _ = LoadOnlineLyricsAsync(CurrentTrack()); }
+    private void RetryLyrics(object sender, RoutedEventArgs e) { if (!_demo && !_verify && _snapshot.HasTrack && _settings.OnlineLyrics) _ = LoadOnlineLyricsAsync(CurrentTrack(), refresh: true); }
     private TrackIdentity CurrentTrack() => new(_snapshot.Title, _snapshot.Artist, _snapshot.Album, _snapshot.Duration);
     private void AllAppsChanged(object sender, RoutedEventArgs e) { _settings = _settings with { AllMediaApps = AllAppsMenu.IsChecked == true }; if (!_demo) _media.SetAllMedia(_settings.AllMediaApps); ScheduleSave(); }
     private void ReducedMotionChanged(object sender, RoutedEventArgs e)
@@ -784,6 +791,8 @@ public partial class WidgetWindow : Window
         if (_settings.ReducedMotion) { LargeArtwork.BeginAnimation(OpacityProperty, null); PlayGlyphBox.RenderTransform = Transform.Identity; SyncedLines.RenderTransform = Transform.Identity; }
         if (reduced)
         {
+            ClearTrackTransition();
+            ClearArtworkTransition();
             foreach (var element in new FrameworkElement[] { TrackLine, LargeArtBorder, LyricsArea, PlaybackToolsLabel, GlassSurface, EdgeTabSurface, TopPlayerSurface, DockDetails })
             {
                 element.BeginAnimation(OpacityProperty, null);
@@ -937,7 +946,7 @@ public partial class WidgetWindow : Window
     }
     private async void WindowKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.F11 && Keyboard.Modifiers == ModifierKeys.None)
+        if (e.Key == Key.F11 && (VerificationModifiers ?? Keyboard.Modifiers) == ModifierKeys.None)
         {
             e.Handled = true;
             if (!e.IsRepeat) OpenImmersive();
@@ -1079,6 +1088,8 @@ public partial class WidgetWindow : Window
         SeekPreview.Visibility = Visibility.Collapsed;
         ClearLoop();
         SettingsOpen = false; _lyricRequest?.Cancel(); Hide(); _tick.Stop(); _ghostPollTimer.Stop();
+        _ghostNoticeTimer.Stop();
+        UpdateGhostWindowStyle();
         RefreshAudioCaptureState();
         if (FrameBorder.IsMouseCaptured) FrameBorder.ReleaseMouseCapture();
     }
@@ -1087,7 +1098,7 @@ public partial class WidgetWindow : Window
         _immersive?.Close();
         Show();
         RestoreFloatingFromDock();
-        if (_settings.GhostMode && !_verify) _ghostPollTimer.Start();
+        if (_settings.GhostMode && !_verify) { _ghostNoticeTimer.Start(); _ghostPollTimer.Start(); }
         UpdateGhostWindowStyle();
         if (!_verify && !_arguments.Contains("--probe"))
         {
@@ -1208,7 +1219,9 @@ public partial class WidgetWindow : Window
     {
         if (_disposed) return;
         _disposed = true; _tick.Stop(); _saveTimer.Stop(); _sleepTick.Stop(); _ghostPollTimer.Stop(); _edgePeekTimer.Stop(); _volumeHudTimer.Stop(); _lyricRequest?.Cancel();
+        _ghostNoticeTimer.Stop();
         _immersive?.Close();
+        DisposeLibrary();
         _loopback?.Dispose();
         if (!_demo && !_arguments.Contains("--probe")) await SaveSettingsAsync();
         if (_hotkeyRegistered) UnregisterHotKey(new WindowInteropHelper(this).Handle, 801);
@@ -1333,6 +1346,7 @@ public partial class WidgetWindow : Window
         await Task.Delay(220);
         ApplySnapshot(_snapshot with { Position = 24 });
         ApplyMode("Lyrics"); await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Render);
+        await Task.Delay(240);
         RenderPosition();
         ShowSeekPreview(24, -10);
         Require(PreviewTime.Text == "0:24" && PreviewLyric.Text == "There is time to breathe", "Hover preview matches timestamp and synced lyric");
@@ -1358,6 +1372,8 @@ public partial class WidgetWindow : Window
         // Exercise the same formatting path as a live Spotify session.
         ApplySnapshot(_snapshot with { Position = 48, Source = "Spotify fixture" });
         ApplyMode("Mini"); await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Render);
+        await Task.Delay(240);
+        Require(OutgoingTrack.Opacity == 0 && TrackLine.Opacity > .99, "Source-only changes keep a single legible title");
         Require(TrackLine.Text.Replace("  ", " ") == "Sign · Aimer", "Centered track line contains only the title and artist");
         Require(ElapsedText.Text == "0:48" && DurationText.Text == "3:38", "Reference capture shows the expected timestamps");
         VerifyTransportAlignment("Default Mini");
@@ -1387,6 +1403,7 @@ public partial class WidgetWindow : Window
             ((LinearGradientBrush)PlaybackWave.Fill).GradientStops[1].Color == warmAccent,
             "Changing the cover updates the visible seek wave to the new artwork colour");
         await Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Render);
+        await Task.Delay(225); // Capture the replacement artwork once the crossfade settles.
         Screenshot(directory, "09-alternate-cover");
         ApplySnapshot(demoSnapshot);
         RenderPosition();
@@ -1506,7 +1523,17 @@ public partial class WidgetWindow : Window
         Require(SettingsHeader.ActualHeight >= 30 && SettingsScroll.ViewportHeight > 200 && SettingsScroll.ScrollableHeight > 0,
             "Settings header stays above the scrolling controls");
         Require(SettingsPanel.Style == FindResource("WidgetMenuSurface"), "Settings shares the More options surface");
+        Require(SpotifySettingsPanel.Children.Count > 0 && StartupMenu.IsChecked == false,
+            "Settings includes optional Spotify Connect and opt-in Windows startup");
+        Require(ArtworkChoiceLabel.TranslatePoint(new Point(ArtworkChoiceLabel.ActualWidth, 0), SettingsArtworkButton).X <= SettingsArtworkButton.ActualWidth,
+            "Artwork label fits the narrow four-way view selector");
         ScreenshotElement(SettingsPanel, directory, "08-settings");
+        SettingsScroll.ScrollToVerticalOffset(OnlineMenu.TranslatePoint(new Point(), SettingsScroll).Y - 30);
+        SettingsPanel.UpdateLayout();
+        Require(LyricsFolderButton.ActualWidth >= 110 && SpotifySettingsPanel.ActualWidth >= 260 &&
+            LyricsFolderButton.TranslatePoint(new Point(0, LyricsFolderButton.ActualHeight), SettingsScroll).Y < SettingsScroll.ViewportHeight,
+            "Lyrics folder and Spotify Connect fit the scrolling settings column");
+        ScreenshotElement(SettingsPanel, directory, "widget-lyrics-settings");
         SettingsScroll.ScrollToBottom();
         SettingsPanel.UpdateLayout();
         Require(SettingsScroll.VerticalOffset == SettingsScroll.ScrollableHeight &&
@@ -1530,6 +1557,8 @@ public partial class WidgetWindow : Window
         AllAppsMenu.IsChecked = false; AllAppsMenu.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
         OnlineMenu.IsChecked = true; OnlineMenu.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
         Require(_settings.OnlineLyrics, "Online lyrics switch updates explicit opt-in preference");
+        RetryLyrics(this, new());
+        Require(_lyricRequest is null, "Enabling and retrying online lyrics never starts a request in demo verification");
         OnlineMenu.IsChecked = false; OnlineMenu.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
         ReducedMotionMenu.IsChecked = false; ReducedMotionMenu.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
         CloseSettings(this, new()); Require(!SettingsOpen, "Settings panel closes without hiding widget");
@@ -1629,6 +1658,7 @@ public partial class WidgetWindow : Window
         Require(ElapsedText.TransformToAncestor(this).Transform(new Point(0, 0)).Y < ActualHeight, "Progress remains visible");
         await VerifyDockLayoutsAsync(directory);
         await VerifyV07UpgradesAsync(directory);
+        await VerifyWidgetPreferencesAsync(directory);
         await VerifyImmersiveAsync(directory);
         await File.WriteAllTextAsync(Path.Combine(directory, "ui-verification.json"), JsonSerializer.Serialize(new { status = "PASS", checks = _checks, screenshotMethod = "Actual WPF visual rendered offscreen", liveSpotifyCommandsSent = 0, networkLyricsRequestsSent = 0 }, new JsonSerializerOptions { WriteIndented = true }));
         await QuitAsync();
@@ -1679,9 +1709,25 @@ public partial class WidgetWindow : Window
 
         // 4. Ghost Mode & Right-Edge Track Peek
         SetGhostMode(true, save: false);
-        Require(_settings.GhostMode && GhostModeMenu.IsChecked == true && Opacity < 0.9,
+        UpdateLayout();
+        Require(_settings.GhostMode && GhostModeMenu.IsChecked == true && Math.Abs(Opacity - 0.78) < 0.001,
             "Ghost mode dims card slightly and enables click-through state");
-        SetGhostMode(false, save: false);
+        Require(_ghostNoticeTimer.IsEnabled && _ghostNoticeTimer.Interval == TimeSpan.FromSeconds(3) &&
+            GhostBanner.IsVisible && GhostBanner.ActualWidth <= ActualWidth - 12 && !GhostExitButton.IsVisible &&
+            !VolumeHudPill.IsVisible && !WidgetHeader.IsVisible &&
+            GhostBanner.TranslatePoint(new Point(0, GhostBanner.ActualHeight), MetadataGrid).Y <= 0,
+            "Ghost mode explains how to exit for three seconds");
+        Screenshot(directory, "widget-ghost-banner");
+        UpdateGhostWindowStyle(verifyAltHeld: true);
+        UpdateLayout();
+        Require(Opacity == 1 && GhostExitButton.IsVisible && GhostHighlight.IsVisible && !GhostBanner.IsVisible && !VolumeHudPill.IsVisible &&
+            GhostExitButton.ActualWidth >= 68 && GhostExitButton.ActualHeight >= 22 &&
+            GhostExitButton.TranslatePoint(new Point(GhostExitButton.ActualWidth, 0), HeaderImmersiveButton).X <= 0,
+            "Holding Alt reveals an unobstructed Exit Ghost pill, full opacity and an accent outline");
+        Screenshot(directory, "widget-ghost-alt-exit");
+        GhostExitButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Require(!GhostHighlight.IsVisible && !_ghostNoticeTimer.IsEnabled && HeaderStatus.IsVisible && !GhostExitButton.IsVisible,
+            "Clicking Exit Ghost removes the hint and restores the normal header");
         Require(!_settings.GhostMode && Math.Abs(Opacity - 1.0) < 0.01, "Disabling Ghost mode restores full opacity");
 
         var work = new System.Drawing.Rectangle(0, 0, 1920, 1040);
@@ -1697,6 +1743,105 @@ public partial class WidgetWindow : Window
             "Ending edge peek collapses cleanly back to right-edge tab");
         RestoreFloatingFromDock();
     }
+
+    private async Task VerifyWidgetPreferencesAsync(string directory)
+    {
+        var prior = _settings;
+        ApplyMode("Mini");
+        Width = WidgetSettings.MinimumMiniWidth;
+        UpdateLayout();
+        Require(HeaderImmersiveButton.IsVisible && HeaderImmersiveButton.ActualWidth >= 24 &&
+            AutomationProperties.GetAcceleratorKey(HeaderImmersiveButton) == "F11",
+            "Narrow Mini includes the immersive shortcut without opening More");
+        Require(Connect.IsDemo && MarkButton.IsVisible && MarkButton.IsEnabled && MarkGlyph.Text == "\uE710",
+            "Mini starts with an available plus button and a fully offline Spotify fixture");
+        MarkButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Require(_immersiveMarked && !SpotifyMarkActive && MarkGlyph.Text == "\uE73E",
+            "The default Mini mark stays on this PC without liking the track on Spotify");
+        MarkButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        _settings = _settings with { SyncSpotifyLikes = true };
+        OnLibraryTrackChanged();
+        MarkButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Require(SpotifyMarkActive && MarkCircle.Background == Brushes.SpringGreen &&
+            MarkGlyph.Text == "\uE73E" && MarkButton.ToolTip as string == "Liked on Spotify",
+            "Opt-in Mini marks display a green check after confirmation from the demo library");
+        ApplySnapshot(_snapshot);
+        Screenshot(directory, "widget-mini-liked");
+        MarkButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Require(!SpotifyMarkActive && !_immersiveMarked && _settings.MarkedTracks.Length == 0,
+            "Removing the mock Spotify like clears both mark indicators");
+        _settings = _settings with { SyncSpotifyLikes = prior.SyncSpotifyLikes };
+        ApplySnapshot(_snapshot);
+        SettingsOpen = true;
+        CardOpacitySlider.Value = 100;
+        Require(CardBase.Opacity == 1 && ArtworkShade.Opacity == 1 && CardOpacityValue.Text == "100%",
+            "Full card opacity changes both plain and album backgrounds while preserving foreground controls");
+        CardOpacitySlider.Value = prior.CardOpacity * 100;
+        GhostOpacitySlider.Value = 35;
+        Require(_settings.GhostOpacity == 0.35 && GhostOpacityValue.Text == "35%" && Opacity == 1,
+            "Ghost opacity control leaves ordinary playback at full opacity");
+        StartupMenu.IsChecked = true;
+        StartupMenu.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        Require(_demoStartup && StartupNotice.IsVisible, "Startup toggles in memory only during demo verification");
+        StartupMenu.IsChecked = false;
+        StartupMenu.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
+        LyricsFolderButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Require(!_demoStartup && LyricsFolderNotice.IsVisible && LyricsFolderNotice.Text.Contains("data/lyrics"),
+            "Demo startup can be switched off and the lyrics folder action explains the local naming convention");
+        SettingsOpen = false;
+        SetGhostMode(true, save: false);
+        Require(Opacity == 0.35, "Ghost transparency uses the selected opacity");
+        UpdateGhostWindowStyle(verifyAltHeld: true);
+        UpdateGhostWindowStyle();
+        Require(Opacity == 0.35 && !GhostExitButton.IsVisible, "Releasing Alt returns to the selected ghost opacity");
+        SetGhostMode(false, save: false);
+        GhostOpacitySlider.Value = prior.GhostOpacity * 100;
+        Width = prior.MiniWidth;
+        ApplyMode("Artwork");
+        UpdateLayout();
+        Require(HeaderImmersiveButton.IsVisible, "Artwork header offers direct fullscreen access");
+        SetReducedEffects(false);
+        _alternateDemoTrack = true;
+        ApplyDemo();
+        Require(OutgoingTitle.Text == "Sign" && TrackTitle.Text == "After the Rain" &&
+            OutgoingArtwork.Source != null && OutgoingBackdrop.Source != null &&
+            OutgoingTrack.HasAnimatedProperties && TrackLine.HasAnimatedProperties && OutgoingArtwork.HasAnimatedProperties,
+            "Artwork, backdrop and track title crossfade from the previous fixture");
+        SetReducedEffects(true);
+        _alternateDemoTrack = false;
+        ApplyDemo();
+        Require(!TrackLine.HasAnimatedProperties && !OutgoingArtwork.HasAnimatedProperties &&
+            OutgoingBackdrop.Source == null && OutgoingArtwork.Source == null && TrackTitle.Text == "Sign",
+            "Reduce motion cancels active crossfades and disables transitions on the next track");
+        var work = new System.Drawing.Rectangle(0, 0, 1920, 1040);
+        _floatingBounds = new Rect(Left, Top, Width, Height);
+        DockAt(DockLayout.TopPlayer, work, 0);
+        SetGhostMode(true, save: false);
+        UpdateGhostWindowStyle(verifyAltHeld: true);
+        UpdateLayout();
+        Require(DockExitGhost.IsVisible && !DockMetadata.IsVisible && DockImmersiveButton.IsVisible &&
+            DockExitGhost.TranslatePoint(new Point(DockExitGhost.ActualWidth, 0), DockPreviousButton).X <= 0,
+            "Docked Exit Ghost and fullscreen buttons remain independent of transport controls");
+        Screenshot(directory, "widget-ghost-docked");
+        DockExitGhost.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        RestoreFloatingFromDock();
+        DockAt(DockLayout.RightTab, work, 400);
+        SetGhostMode(true, save: false);
+        UpdateGhostWindowStyle(verifyAltHeld: true);
+        Require(EdgeExitGhost.IsVisible && Width == EdgePeekWidth, "Tucked tab widens for one-click Exit Ghost");
+        EdgeExitGhost.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Require(Width == EdgeTabWidth && EdgeTabButton.IsVisible, "Exiting ghost restores the original tucked geometry");
+        RestoreFloatingFromDock();
+        ApplyMode("Strip");
+        SetGhostMode(true, save: false);
+        UpdateGhostWindowStyle(verifyAltHeld: true);
+        Require(StripExitGhost.IsVisible && !StripMetadata.IsVisible, "Lyric strip has a dedicated Exit Ghost target");
+        StripExitGhost.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        ApplyMode(prior.Mode);
+        SetReducedEffects(prior.ReducedMotion);
+        await Dispatcher.InvokeAsync(UpdateLayout, DispatcherPriority.Render);
+    }
+
     private async Task ProbeAsync()
     {
         string directory = VerificationDirectory();

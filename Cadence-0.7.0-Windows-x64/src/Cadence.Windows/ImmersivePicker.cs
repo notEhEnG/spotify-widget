@@ -9,6 +9,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 using System.Windows.Threading;
+using Cadence.Core;
 
 namespace Cadence.Windows;
 
@@ -43,6 +44,18 @@ internal sealed class ImmersivePicker : StackPanel
     internal Dictionary<string, Button> Choices { get; } = [];
     internal Button Toggle { get; }
     internal Button EnglishButton { get; }
+    internal Button Smaller { get; }
+    internal Button Larger { get; }
+    internal Slider Dimmer { get; } = new()
+    {
+        Minimum = 0, Maximum = 65, SmallChange = 1, LargeChange = 5, TickFrequency = 1,
+        IsSnapToTickEnabled = true, IsMoveToPointEnabled = true, Height = 30, FocusVisualStyle = null
+    };
+    private readonly TextBlock _size = new() { Foreground = Accent, FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+    private readonly TextBlock _brightness = new() { Foreground = Accent, FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+    private readonly Path _toggleIcon;
+    private bool _updating;
+    internal event Action<double>? DimChanged;
     private readonly TextBlock _englishState = new() { FontSize = 12, FontWeight = FontWeights.SemiBold,
         VerticalAlignment = VerticalAlignment.Center };
     internal bool IsOpen => _panel.Visibility == Visibility.Visible;
@@ -57,7 +70,7 @@ internal sealed class ImmersivePicker : StackPanel
         HorizontalAlignment = HorizontalAlignment.Left;
         VerticalAlignment = VerticalAlignment.Top;
         Margin = new Thickness(22, 22, 22, 0);
-        var icon = new Path { Data = Geometry.Parse("M1,5 H7 M11,5 H19 M1,14 H12 M16,14 H19 M7,2 V8 M13,11 V17"),
+        var icon = _toggleIcon = new Path { Data = Geometry.Parse("M1,5 H7 M11,5 H19 M1,14 H12 M16,14 H19 M7,2 V8 M13,11 V17"),
             StrokeThickness = 1.8, Stroke = Brushes.White, Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center,
             StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round };
         Toggle = MakeButton("Choose scene and lyric layout", new StackPanel { Orientation = Orientation.Horizontal,
@@ -160,12 +173,62 @@ internal sealed class ImmersivePicker : StackPanel
         _footer.Children.Add(new DockPanel { Margin = new Thickness(6, 0, 6, 2), Children = {
             new Path { Data = Geometry.Parse("M8,0 Q8,8 16,8 Q8,8 8,16 Q8,8 0,8 Q8,8 8,0 M16,0 V5 M13.5,2.5 H18.5"),
                 Stroke = Accent, StrokeThickness = 1.3, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center }, _tip } });
+        Button SizeButton(string caption, string name, string key)
+        {
+            var button = MakeButton(name, new TextBlock { Text = caption, Foreground = Brushes.White,
+                FontSize = 15, FontWeight = FontWeights.SemiBold });
+            button.Style = (Style)FindResource("ImmersiveChoice");
+            button.Width = 39;
+            button.Height = 32;
+            button.Margin = new Thickness(4, 0, 0, 0);
+            button.Background = new SolidColorBrush(Color.FromRgb(49, 57, 74));
+            button.ToolTip = $"{name} ({key})";
+            AutomationProperties.SetAcceleratorKey(button, key);
+            return button;
+        }
+        Smaller = SizeButton("A−", "Smaller lyrics", "Ctrl+−");
+        Larger = SizeButton("A+", "Larger lyrics", "Ctrl++");
+        var scale = new DockPanel { Margin = new Thickness(6, 8, 6, 0) };
+        DockPanel.SetDock(Larger, Dock.Right);
+        DockPanel.SetDock(Smaller, Dock.Right);
+        _size.Margin = new Thickness(0, 0, 6, 0);
+        DockPanel.SetDock(_size, Dock.Right);
+        scale.Children.Add(Larger);
+        scale.Children.Add(Smaller);
+        scale.Children.Add(_size);
+        scale.Children.Add(new TextBlock { Text = "Text size", FontSize = 13, Foreground = Brushes.White,
+            VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeights.SemiBold });
+        var dim = new DockPanel { Margin = new Thickness(6, 6, 6, 0) };
+        _brightness.Width = 38;
+        _brightness.TextAlignment = TextAlignment.Right;
+        DockPanel.SetDock(_brightness, Dock.Right);
+        dim.Children.Add(_brightness);
+        dim.Children.Add(new TextBlock { Text = "Dim scene", FontSize = 13, Foreground = Brushes.White,
+            VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 10, 0) });
+        AutomationProperties.SetName(Dimmer, "Background dimmer, percent");
+        Dimmer.ValueChanged += (_, _) =>
+        {
+            _brightness.Text = $"{Dimmer.Value:0}%";
+            if (!_updating) DimChanged?.Invoke(Dimmer.Value / 100);
+        };
+        dim.Children.Add(Dimmer);
         _scroll.Content = new StackPanel { Children = { Heading("Scenes", "V"), _sceneGrid, Heading("Lyric layout", "L"),
             new Border { CornerRadius = new CornerRadius(11), Background = new SolidColorBrush(Color.FromRgb(35, 39, 51)),
                 Padding = new Thickness(2), Margin = new Thickness(2, 0, 2, 2), Child = layouts },
-            Heading("Lyric color", "C"), inkPanel, EnglishButton, _footer } };
+            Heading("Lyric color", "C"), inkPanel, scale, dim, EnglishButton, _footer } };
         _panel.Child = _scroll;
         Children.Add(_panel);
+    }
+
+    internal void SetReadability(string size, double dim)
+    {
+        _size.Text = ImmersiveRules.SizeLabel(size);
+        Smaller.IsEnabled = size != "Small";
+        Larger.IsEnabled = size != "ExtraLarge";
+        _updating = true;
+        Dimmer.Value = Math.Round(dim * 100);
+        _brightness.Text = $"{Dimmer.Value:0}%";
+        _updating = false;
     }
 
     internal void EnglishStatus(bool enabled, string status)
@@ -210,12 +273,17 @@ internal sealed class ImmersivePicker : StackPanel
     {
         _wide = viewport.Width >= 900;
         _compact = viewport.Width < 485;
+        bool tiny = viewport.Width < 450;
+        _name.Visibility = _inkDot.Visibility = _arrow.Visibility = tiny ? Visibility.Collapsed : Visibility.Visible;
+        _toggleIcon.Margin = new Thickness(0, 0, tiny ? 0 : 10, 0);
         UpdateTitle();
         _panel.Width = Math.Clamp(viewport.Width - 44, 200, 402);
         _sceneGrid.Columns = viewport.Width < 380 ? 2 : 3;
         foreach (var glyph in _layoutIcons.Values) glyph.Visibility = viewport.Width < 390 ? Visibility.Collapsed : Visibility.Visible;
         foreach (var swatch in _inks.Values) swatch.Width = Math.Clamp((_panel.Width - 90) / 4, 24, 56);
         _scroll.MaxHeight = Math.Max(85, viewport.Height - (viewport.Width < 960 ? 250 : 213));
+        _footer.Visibility = _scroll.MaxHeight >= 562 ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var image in _thumbnails.Values) image.Height = _scroll.MaxHeight < 510 ? 64 : 74;
     }
 
     internal void ShowMotionHint(bool reduced)

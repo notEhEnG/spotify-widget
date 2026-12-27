@@ -21,15 +21,22 @@ public partial class WidgetWindow
     private WasapiLoopbackCapture? _loopback;
     private readonly double[] _spectrumBands = new double[AudioSpectrumAnalyzer.BandCount];
     private readonly DispatcherTimer _ghostPollTimer = new() { Interval = TimeSpan.FromMilliseconds(80) };
+    private readonly DispatcherTimer _ghostNoticeTimer = new() { Interval = TimeSpan.FromSeconds(3) };
     private readonly DispatcherTimer _edgePeekTimer = new() { Interval = TimeSpan.FromMilliseconds(3200) };
     private bool _ghostActiveTransparent;
     private bool _ghostHotkeyRegistered;
     private bool _edgePeeking;
+    private bool _ghostEdgeOpen;
 
     private void InitializeV07Features()
     {
         InitializeAudioControls();
         _ghostPollTimer.Tick += (_, _) => UpdateGhostWindowStyle();
+        _ghostNoticeTimer.Tick += (_, _) =>
+        {
+            _ghostNoticeTimer.Stop();
+            UpdateGhostWindowStyle();
+        };
         _edgePeekTimer.Tick += (_, _) => EndEdgePeek();
     }
 
@@ -49,12 +56,16 @@ public partial class WidgetWindow
 
     private void SetGhostMode(bool enabled, bool save = true)
     {
+        _ghostNoticeTimer.Stop();
         _settings = _settings with { GhostMode = enabled };
         GhostModeMenu.IsChecked = enabled;
         if (enabled)
         {
             CloseOverflow(false);
             SettingsOpen = false;
+            _volumeHudTimer.Stop();
+            VolumeHudPill.Visibility = Visibility.Collapsed;
+            if (IsVisible) _ghostNoticeTimer.Start();
             if (IsVisible && !_verify) _ghostPollTimer.Start();
         }
         else
@@ -65,12 +76,44 @@ public partial class WidgetWindow
         if (save) ScheduleSave();
     }
 
-    private void UpdateGhostWindowStyle()
+    private void ExitGhostClicked(object sender, RoutedEventArgs e) => SetGhostMode(false);
+
+    private void UpdateGhostWindowStyle(bool verifyAltHeld = false)
     {
         if (_source is null || _disposed) return;
-        bool altHeld = !_verify && (GetAsyncKeyState(VkMenu) & 0x8000) != 0;
-        bool wantTransparent = _settings.GhostMode && IsVisible && !altHeld && !_verify;
-        Opacity = _settings.GhostMode ? (altHeld ? 1.0 : 0.78) : 1.0;
+        bool active = _settings.GhostMode && IsVisible;
+        bool altHeld = active && (_verify ? verifyAltHeld : (GetAsyncKeyState(VkMenu) & 0x8000) != 0);
+        bool wantTransparent = active && !altHeld && !_verify;
+        Opacity = active && !altHeld ? _settings.GhostOpacity : 1.0;
+
+        bool banner = active && _ghostNoticeTimer.IsEnabled && !altHeld;
+        bool edge = _dockLayout == DockLayout.RightTab;
+        if (altHeld && VolumeHudPill.IsVisible)
+        {
+            _volumeHudTimer.Stop();
+            VolumeHudPill.Visibility = Visibility.Collapsed;
+        }
+        var exit = altHeld ? Visibility.Visible : Visibility.Collapsed;
+        var normal = altHeld ? Visibility.Hidden : Visibility.Visible;
+        GhostExitButton.Visibility = DockExitGhost.Visibility = StripExitGhost.Visibility = GhostHighlight.Visibility = exit;
+        HeaderStatus.Visibility = DockMetadata.Visibility = StripMetadata.Visibility = normal;
+        WidgetHeader.Visibility = DockHeader.Visibility = StripHeader.Visibility = banner ? Visibility.Hidden : Visibility.Visible;
+        if (banner)
+        {
+            double top = edge ? 17 : _dockLayout == DockLayout.TopPlayer ? 10 :
+                _settings.Mode == "Strip" ? 20 : ContentGrid.Margin.Top + (HeaderRow.Height.Value - 25) / 2;
+            GhostBanner.Margin = new Thickness(9, top, 9, 0);
+        }
+        GhostBanner.Visibility = banner ? Visibility.Visible : Visibility.Collapsed;
+        EdgeExitGhost.Visibility = edge ? exit : Visibility.Collapsed;
+        // A tucked tab is only 34 DIPs wide. Widen it temporarily for the prompt or exit.
+        bool expandEdge = edge && (altHeld || banner);
+        if (_ghostEdgeOpen != expandEdge)
+        {
+            _ghostEdgeOpen = expandEdge;
+            EdgeTabButton.Visibility = expandEdge ? Visibility.Hidden : Visibility.Visible;
+            if (edge) ResizeEdgeTab();
+        }
 
         if (wantTransparent == _ghostActiveTransparent) return;
         _ghostActiveTransparent = wantTransparent;
@@ -111,18 +154,7 @@ public partial class WidgetWindow
             _edgePeeking = true;
             EdgeTabGlyph.Visibility = Visibility.Collapsed;
             EdgePeekContent.Visibility = Visibility.Visible;
-            var dpi = DockScale;
-            Width = EdgePeekWidth;
-            Height = EdgePeekHeight;
-            UpdateLayout();
-            if (!_verify && _source is { } source && NativeGlass.WindowBounds(source.Handle) is { } current)
-            {
-                var work = Forms.Screen.FromHandle(source.Handle).WorkingArea;
-                int wPx = (int)Math.Round(Width * dpi.M11);
-                int hPx = (int)Math.Round(Height * dpi.M22);
-                int y = Math.Clamp(current.Top + (current.Height - hPx) / 2, work.Top + 8, Math.Max(work.Top + 8, work.Bottom - hPx - 8));
-                NativeGlass.MoveWindow(source.Handle, work.Right - wPx, y);
-            }
+            ResizeEdgeTab();
         }
 
         _edgePeekTimer.Stop();
@@ -136,11 +168,15 @@ public partial class WidgetWindow
         _edgePeeking = false;
         EdgePeekContent.Visibility = Visibility.Collapsed;
         EdgeTabGlyph.Visibility = Visibility.Visible;
+        ResizeEdgeTab();
+    }
 
+    private void ResizeEdgeTab()
+    {
         if (_dockLayout != DockLayout.RightTab) return;
         var dpi = DockScale;
-        Width = EdgeTabWidth;
-        Height = EdgeTabHeight;
+        Width = _ghostEdgeOpen || _edgePeeking ? EdgePeekWidth : EdgeTabWidth;
+        Height = _ghostEdgeOpen || _edgePeeking ? EdgePeekHeight : EdgeTabHeight;
         UpdateLayout();
         if (!_verify && _source is { } source && NativeGlass.WindowBounds(source.Handle) is { } current)
         {

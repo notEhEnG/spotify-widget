@@ -2,29 +2,100 @@
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Spotify companion" Width="360" Height="178" MinWidth="300" MinHeight="156"
  WindowStyle="None" ResizeMode="NoResize" AllowsTransparency="True" ShowInTaskbar="False" Background="Transparent" Foreground="{StaticResource TextBrush}"
  FontFamily="Segoe UI" UseLayoutRounding="True" SnapsToDevicePixels="True" PreviewKeyDown="WindowKeyDown" AutomationProperties.Name="Cadence music widget">
+ <Window.Resources>
+  <Style x:Key="OpacityControl" TargetType="Slider">
+   <Setter Property="IsMoveToPointEnabled" Value="True"/>
+   <Setter Property="FocusVisualStyle" Value="{StaticResource WidgetKeyboardFocus}"/>
+   <Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="Slider">
+      <Grid Height="21" Background="Transparent">
+       <Track x:Name="PART_Track">
+        <Track.DecreaseRepeatButton>
+         <RepeatButton Command="Slider.DecreaseLarge" Focusable="False">
+          <RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Height="4" CornerRadius="2" Background="#88AECE"/></ControlTemplate></RepeatButton.Template>
+         </RepeatButton>
+        </Track.DecreaseRepeatButton>
+        <Track.Thumb>
+         <Thumb Width="14" Height="14">
+          <Thumb.Template><ControlTemplate TargetType="Thumb"><Ellipse Fill="#E9F4FF" Stroke="#88AECE" StrokeThickness="1.5"/></ControlTemplate></Thumb.Template>
+         </Thumb>
+        </Track.Thumb>
+        <Track.IncreaseRepeatButton>
+         <RepeatButton Command="Slider.IncreaseLarge" Focusable="False">
+          <RepeatButton.Template><ControlTemplate TargetType="RepeatButton"><Border Height="4" CornerRadius="2" Background="#556075"/></ControlTemplate></RepeatButton.Template>
+         </RepeatButton>
+        </Track.IncreaseRepeatButton>
+       </Track>
+      </Grid>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+  </Style>
+  <Style x:Key="GhostExitStyle" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+   <Setter Property="Content" Value="Exit Ghost"/>
+   <Setter Property="AutomationProperties.Name" Value="Exit Ghost"/>
+   <Setter Property="AutomationProperties.AcceleratorKey" Value="Ctrl+Alt+G"/>
+   <Setter Property="ToolTip" Value="Turn off click-through mode"/>
+   <Setter Property="Visibility" Value="Collapsed"/>
+   <Setter Property="VerticalAlignment" Value="Center"/>
+   <Setter Property="HorizontalAlignment" Value="Left"/>
+   <Setter Property="FontSize" Value="11"/>
+   <Setter Property="FontWeight" Value="SemiBold"/>
+   <Setter Property="Height" Value="24"/>
+   <Setter Property="Padding" Value="10,0"/>
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="Button">
+      <Border x:Name="Pill" Background="#F51B2736" BorderBrush="{DynamicResource CardAccentBrush}" BorderThickness="1" CornerRadius="12" Padding="{TemplateBinding Padding}">
+       <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <Ellipse Width="5" Height="5" Fill="{DynamicResource CardAccentBrush}" Margin="0,0,6,0"/>
+        <ContentPresenter VerticalAlignment="Center"/>
+       </StackPanel>
+      </Border>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Pill" Property="Background" Value="#34465C"/></Trigger>
+       <Trigger Property="IsPressed" Value="True"><Setter TargetName="Pill" Property="Background" Value="#41566D"/></Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+  </Style>
+  <Style x:Key="ImmersiveLaunch" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+   <Setter Property="ToolTip" Value="Fullscreen immersive · F11"/>
+   <Setter Property="AutomationProperties.Name" Value="Fullscreen immersive"/>
+   <Setter Property="AutomationProperties.AcceleratorKey" Value="F11"/>
+   <Setter Property="Padding" Value="0"/>
+   <Setter Property="Content" Value="&#xE740;"/>
+   <Setter Property="FontFamily" Value="Segoe Fluent Icons"/>
+   <Setter Property="FontSize" Value="14"/>
+  </Style>
+ </Window.Resources>
  <Grid>
   <Border x:Name="FrameBorder" CornerRadius="26" BorderThickness="1"
    MouseLeftButtonDown="DragHeader" MouseMove="MoveCard" MouseLeftButtonUp="EndCardDrag" LostMouseCapture="ReleaseCardDrag" PreviewMouseWheel="CardMouseWheel">
    <Border.BorderBrush><LinearGradientBrush StartPoint="0,0" EndPoint="0.8,1"><GradientStop Color="#69748A"/><GradientStop Offset="0.45" Color="#363E51"/><GradientStop Offset="1" Color="#48536A"/></LinearGradientBrush></Border.BorderBrush>
    <Grid>
    <Grid x:Name="GlassSurface" SizeChanged="SurfaceSizeChanged">
-    <Border><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#FC1D293A"/><GradientStop Offset="0.7" Color="#FC111923"/><GradientStop Offset="1" Color="#FC1A2433"/></LinearGradientBrush></Border.Background></Border>
+    <Border x:Name="CardBase"><Border.Background><LinearGradientBrush StartPoint="0,0" EndPoint="1,1"><GradientStop Color="#1D293A"/><GradientStop Offset="0.7" Color="#111923"/><GradientStop Offset="1" Color="#1A2433"/></LinearGradientBrush></Border.Background></Border>
     <Image x:Name="BackdropArtwork" Stretch="UniformToFill" IsHitTestVisible="False" Visibility="Collapsed"/>
+    <Image x:Name="OutgoingBackdrop" Stretch="UniformToFill" IsHitTestVisible="False" Opacity="0"/>
     <Border x:Name="ArtworkShade" IsHitTestVisible="False" Visibility="Collapsed">
      <Border.Background>
       <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-       <GradientStop Color="#B8091018"/>
-       <GradientStop Offset="0.38" Color="#A8111923"/>
-       <GradientStop Offset="1" Color="#CF080D15"/>
+       <GradientStop Color="#E4091018"/>
+       <GradientStop Offset="0.38" Color="#D4111923"/>
+       <GradientStop Offset="1" Color="#F4080D15"/>
       </LinearGradientBrush>
      </Border.Background>
     </Border>
     <Border x:Name="HeaderTint" VerticalAlignment="Top" Height="43" Background="#182D364A" IsHitTestVisible="False"/>
     <Grid x:Name="ContentGrid" Margin="26,15,26,19" Background="Transparent">
      <Grid.RowDefinitions><RowDefinition x:Name="HeaderRow" Height="44"/><RowDefinition x:Name="ModesRow" Height="0"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-     <Grid Grid.Row="0" Background="Transparent">
-      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="33"/><ColumnDefinition Width="33"/><ColumnDefinition Width="33"/></Grid.ColumnDefinitions>
-      <DockPanel LastChildFill="True" Margin="0,0,4,0">
+     <Grid x:Name="WidgetHeader" Grid.Row="0" Background="Transparent">
+      <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="30"/><ColumnDefinition Width="30"/><ColumnDefinition Width="30"/><ColumnDefinition Width="30"/></Grid.ColumnDefinitions>
+      <DockPanel x:Name="HeaderStatus" LastChildFill="True" Margin="0,0,4,0">
        <Button x:Name="PlaybackToolsButton" DockPanel.Dock="Right" HorizontalAlignment="Right" VerticalAlignment="Center" Padding="6,3" Click="OpenPlaybackTools"
         ToolTip="Sleep timer and A–B loop" AutomationProperties.Name="Playback tools" AutomationProperties.ItemStatus="Collapsed">
         <StackPanel Orientation="Horizontal">
@@ -37,19 +108,27 @@
         <TextBlock x:Name="SourceLabel" Text="Waiting" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" Foreground="#D9DDE7"/>
        </StackPanel>
       </DockPanel>
-      <Button x:Name="PinButton" Grid.Column="1" FontFamily="Segoe Fluent Icons" Content="&#xE718;" FontSize="16" Padding="0" Margin="2,4" Click="TogglePin" ToolTip="Always on top" AutomationProperties.Name="Toggle always on top"/>
-      <Button x:Name="OutputButton" Grid.Column="2" FontFamily="Segoe Fluent Icons" Content="&#xE767;" FontSize="16" Padding="0" Margin="2,4" Click="OpenAudioPopover" ToolTip="Audio volume &amp; output" AutomationProperties.Name="Audio volume and output"/>
-      <Button x:Name="HideButton" Grid.Column="3" FontFamily="Segoe Fluent Icons" Content="&#xE8BB;" FontSize="16" Padding="0" Margin="2,4" Click="HideClicked" ToolTip="Hide to tray" AutomationProperties.Name="Hide widget"/>
+      <Button x:Name="GhostExitButton" Style="{StaticResource GhostExitStyle}" Click="ExitGhostClicked"/>
+      <Button x:Name="HeaderImmersiveButton" Grid.Column="1" Style="{StaticResource ImmersiveLaunch}" Margin="1" Click="ImmersiveClicked"/>
+      <Button x:Name="PinButton" Grid.Column="2" FontFamily="Segoe Fluent Icons" Content="&#xE718;" FontSize="16" Padding="0" Margin="1,2" Click="TogglePin" ToolTip="Always on top" AutomationProperties.Name="Toggle always on top"/>
+      <Button x:Name="OutputButton" Grid.Column="3" FontFamily="Segoe Fluent Icons" Content="&#xE767;" FontSize="16" Padding="0" Margin="1,2" Click="OpenAudioPopover" ToolTip="Audio volume &amp; output" AutomationProperties.Name="Audio volume and output"/>
+      <Button x:Name="HideButton" Grid.Column="4" FontFamily="Segoe Fluent Icons" Content="&#xE8BB;" FontSize="16" Padding="0" Margin="1,2" Click="HideClicked" ToolTip="Hide to tray" AutomationProperties.Name="Hide widget"/>
      </Grid>
      <Border x:Name="ModesBorder" Grid.Row="1" Visibility="Collapsed" Background="#14FFFFFF" CornerRadius="12" Margin="0,7,0,7">
       <UniformGrid Rows="1"><Button x:Name="MiniModeButton" Content="Mini" Tag="Mini" Click="ModeClicked"/><Button x:Name="ArtworkModeButton" Content="Artwork" Tag="Artwork" Click="ModeClicked"/><Button x:Name="LyricsModeButton" Content="Lyrics" Tag="Lyrics" Click="ModeClicked"/></UniformGrid>
      </Border>
      <Border x:Name="LargeArtBorder" Grid.Row="2" Margin="0,12,0,8" Height="250" Width="250" HorizontalAlignment="Center" CornerRadius="18" Background="#253E5064" Visibility="Collapsed" ClipToBounds="True">
-      <Grid><TextBlock Text="&#xE8D6;" FontFamily="Segoe Fluent Icons" FontSize="74" Foreground="#7399AAAD" HorizontalAlignment="Center" VerticalAlignment="Center"/><Image x:Name="LargeArtwork" Stretch="UniformToFill" AutomationProperties.Name="Album artwork"/></Grid>
+      <Grid>
+       <TextBlock Text="&#xE8D6;" FontFamily="Segoe Fluent Icons" FontSize="74" Foreground="#7399AAAD" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+       <Image x:Name="LargeArtwork" Stretch="UniformToFill" AutomationProperties.Name="Album artwork"/>
+       <Image x:Name="OutgoingArtwork" Stretch="UniformToFill" IsHitTestVisible="False" Opacity="0" Clip="{Binding Clip, ElementName=LargeArtwork}"/>
+      </Grid>
      </Border>
      <Grid Grid.Row="3" x:Name="MetadataGrid" Margin="0,22,0,16" Height="90" Background="Transparent">
       <TextBlock x:Name="TrackLine" TextAlignment="Center" VerticalAlignment="Center"
        FontSize="15" TextTrimming="CharacterEllipsis" ToolTipService.ShowDuration="10000"><Run x:Name="TrackTitle" FontWeight="SemiBold"/><Run x:Name="TrackArtist" Foreground="#D6DAE4"/></TextBlock>
+      <TextBlock x:Name="OutgoingTrack" IsHitTestVisible="False" Opacity="0" TextAlignment="Center" VerticalAlignment="Center"
+       FontSize="{Binding FontSize, ElementName=TrackLine}" TextTrimming="CharacterEllipsis"><Run x:Name="OutgoingTitle" FontWeight="SemiBold"/><Run x:Name="OutgoingArtist" Foreground="#D6DAE4"/></TextBlock>
      </Grid>
      <Grid x:Name="ControlsPanel" Grid.Row="5" HorizontalAlignment="Center" Margin="0,3,0,0">
       <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="44"/><ColumnDefinition Width="52"/><ColumnDefinition Width="44"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
@@ -153,7 +232,7 @@
     </Thumb>
    </Grid>
    <Border x:Name="StripSurface" CornerRadius="20" Background="#DA121A26" Visibility="Collapsed">
-    <Grid Margin="10,6,10,6">
+    <Grid x:Name="StripHeader" Margin="10,6,10,6">
      <Grid.ColumnDefinitions>
       <ColumnDefinition Width="38"/>
       <ColumnDefinition Width="*"/>
@@ -168,7 +247,8 @@
        </Image>
       </Grid>
      </Border>
-     <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="8,0,8,0" Background="Transparent" Cursor="SizeAll">
+     <Button x:Name="StripExitGhost" Grid.Column="1" Style="{StaticResource GhostExitStyle}" Margin="8,0" Click="ExitGhostClicked"/>
+     <StackPanel x:Name="StripMetadata" Grid.Column="1" VerticalAlignment="Center" Margin="8,0,8,0" Background="Transparent" Cursor="SizeAll">
       <TextBlock x:Name="StripActiveLyric" Text="Waiting for playback" FontSize="14" FontWeight="SemiBold" Foreground="#F6F9FC" TextTrimming="CharacterEllipsis"/>
       <TextBlock x:Name="StripSubLyric" Text="" FontSize="11" Foreground="#A7B7CB" TextTrimming="CharacterEllipsis" Margin="0,1,0,0"/>
      </StackPanel>
@@ -212,24 +292,32 @@
    <Border x:Name="TopPlayerSurface" CornerRadius="24" Background="#141D29" Visibility="Collapsed">
     <Grid>
      <Grid.RowDefinitions><RowDefinition Height="48"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-     <Grid Margin="9,3,8,5">
+     <Grid x:Name="DockHeader" Margin="9,3,8,5">
       <Grid.ColumnDefinitions>
-       <ColumnDefinition Width="32"/><ColumnDefinition Width="*"/><ColumnDefinition Width="30"/>
-       <ColumnDefinition Width="36"/><ColumnDefinition Width="30"/><ColumnDefinition Width="42"/><ColumnDefinition Width="27"/>
+       <ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/>
+       <ColumnDefinition Width="36"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="29"/><ColumnDefinition Width="27"/>
       </Grid.ColumnDefinitions>
-      <Border Width="30" Height="30" CornerRadius="8" HorizontalAlignment="Left" VerticalAlignment="Center" Background="#273648">
+      <Border x:Name="DockThumbnail" Width="30" Height="30" CornerRadius="8" HorizontalAlignment="Left" VerticalAlignment="Center" Background="#273648">
        <Grid>
         <TextBlock Text="&#xE8D6;" FontFamily="Segoe Fluent Icons" FontSize="16" Foreground="#B6C9DA" HorizontalAlignment="Center" VerticalAlignment="Center"/>
         <Image Source="{Binding Source, ElementName=LargeArtwork}" Stretch="UniformToFill">
          <Image.Clip><RectangleGeometry Rect="0,0,30,30" RadiusX="8" RadiusY="8"/></Image.Clip>
         </Image>
+        <Image x:Name="DockOutgoingArtwork" IsHitTestVisible="False" Opacity="0" Stretch="UniformToFill">
+         <Image.Clip><RectangleGeometry Rect="0,0,30,30" RadiusX="8" RadiusY="8"/></Image.Clip>
+        </Image>
        </Grid>
       </Border>
-      <Grid Grid.Column="1" Background="Transparent" Cursor="SizeAll" Margin="6,0,8,0"
+      <Button x:Name="DockExitGhost" Grid.Column="1" Style="{StaticResource GhostExitStyle}" Margin="4,0" Click="ExitGhostClicked"/>
+      <Grid x:Name="DockMetadata" Grid.Column="1" Background="Transparent" Cursor="SizeAll" Margin="7,0,7,0"
        ToolTip="{Binding ToolTip, ElementName=TrackLine}">
-       <StackPanel VerticalAlignment="Center">
+       <StackPanel x:Name="DockTrackLine" VerticalAlignment="Center">
         <TextBlock x:Name="DockTrackTitle" Text="{Binding Text, ElementName=TrackTitle}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
         <TextBlock x:Name="DockTrackArtist" FontSize="11" Foreground="#B4C4D6" TextTrimming="CharacterEllipsis"/>
+       </StackPanel>
+       <StackPanel x:Name="DockOutgoingTrack" VerticalAlignment="Center" Opacity="0" IsHitTestVisible="False">
+        <TextBlock x:Name="DockOutgoingTitle" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+        <TextBlock x:Name="DockOutgoingArtist" FontSize="11" Foreground="#B4C4D6" TextTrimming="CharacterEllipsis"/>
        </StackPanel>
       </Grid>
       <Button x:Name="DockPreviousButton" Grid.Column="2" Style="{StaticResource PlayButtonStyle}" Width="29" Height="29" Padding="0"
@@ -245,8 +333,9 @@
        IsEnabled="{Binding IsEnabled, ElementName=NextButton}" Click="NextClicked" ToolTip="Next track" AutomationProperties.Name="Next track">
        <Viewbox Width="15" Height="15"><Path Data="{Binding Data, ElementName=NextPath}" Fill="#F3F6FA" Width="24" Height="24"/></Viewbox>
       </Button>
-      <TextBlock x:Name="DockElapsedText" Grid.Column="5" FontSize="11" Foreground="#B4C4D6" HorizontalAlignment="Center" VerticalAlignment="Center"/>
-      <Button x:Name="DockExpandButton" Grid.Column="6" Width="26" Height="31" Padding="0" VerticalAlignment="Center"
+      <TextBlock x:Name="DockElapsedText" Grid.Column="5" Width="46" TextAlignment="Center" FontSize="11" Foreground="#B4C4D6" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+      <Button x:Name="DockImmersiveButton" Grid.Column="6" Style="{StaticResource ImmersiveLaunch}" Height="30" Click="ImmersiveClicked"/>
+      <Button x:Name="DockExpandButton" Grid.Column="7" Width="26" Height="31" Padding="0" VerticalAlignment="Center"
        Click="ToggleDockDetailsClicked" ToolTip="Show details" AutomationProperties.Name="Show docked details">
        <Path Data="M1,2 L6,7 L11,2" Stroke="#D6E1EE" StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round" RenderTransformOrigin="0.5,0.5">
         <Path.RenderTransform><RotateTransform x:Name="DockChevronRotation"/></Path.RenderTransform>
@@ -275,6 +364,16 @@
        Background="#263647" Click="ExpandDockClicked" ToolTip="Restore the floating player" />
      </Grid>
     </Grid>
+   </Border>
+   <Button x:Name="EdgeExitGhost" Style="{StaticResource GhostExitStyle}" HorizontalAlignment="Center" Click="ExitGhostClicked"/>
+   <Border x:Name="GhostHighlight" Visibility="Collapsed" BorderBrush="{DynamicResource CardAccentBrush}" BorderThickness="1.5"
+    CornerRadius="{Binding CornerRadius, ElementName=FrameBorder}" IsHitTestVisible="False"/>
+   <Border x:Name="GhostBanner" Visibility="Collapsed" HorizontalAlignment="Center" VerticalAlignment="Top"
+    Background="#FA141E2A" BorderBrush="{DynamicResource CardAccentBrush}" BorderThickness="1" CornerRadius="15" Padding="9,4" IsHitTestVisible="False">
+    <Viewbox StretchDirection="DownOnly">
+     <TextBlock Text="Ghost Mode ON · Hold Alt or press Ctrl+Alt+G to exit" FontSize="11.5" TextAlignment="Center"
+      FontWeight="SemiBold" Foreground="#F5F8FC" AutomationProperties.LiveSetting="Polite"/>
+    </Viewbox>
    </Border>
    </Grid>
   </Border>
@@ -334,16 +433,16 @@
       <TextBlock Text="View" Style="{StaticResource SettingsLabel}" Margin="7,0,0,5"/>
       <Border Background="#292D3C" CornerRadius="8" Padding="2">
        <UniformGrid Rows="1">
-        <Button x:Name="SettingsMiniButton" Tag="Mini" Style="{StaticResource SettingsChoiceButton}" Click="ModeClicked" AutomationProperties.Name="Mini">
+        <Button x:Name="SettingsMiniButton" Tag="Mini" Padding="2,4" Style="{StaticResource SettingsChoiceButton}" Click="ModeClicked" AutomationProperties.Name="Mini">
          <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE73F;" Width="19" Style="{StaticResource MenuGlyph}"/><TextBlock Text="Mini"/></StackPanel>
         </Button>
-        <Button x:Name="SettingsArtworkButton" Tag="Artwork" Style="{StaticResource SettingsChoiceButton}" Click="ModeClicked" AutomationProperties.Name="Artwork">
-         <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE91B;" Width="19" Style="{StaticResource MenuGlyph}"/><TextBlock Text="Artwork"/></StackPanel>
+        <Button x:Name="SettingsArtworkButton" Tag="Artwork" Padding="2,4" Style="{StaticResource SettingsChoiceButton}" Click="ModeClicked" AutomationProperties.Name="Artwork">
+         <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE91B;" Width="16" Style="{StaticResource MenuGlyph}"/><TextBlock x:Name="ArtworkChoiceLabel" Text="Artwork"/></StackPanel>
         </Button>
-        <Button x:Name="SettingsLyricsButton" Tag="Lyrics" Style="{StaticResource SettingsChoiceButton}" Click="ModeClicked" AutomationProperties.Name="Lyrics">
+        <Button x:Name="SettingsLyricsButton" Tag="Lyrics" Padding="2,4" Style="{StaticResource SettingsChoiceButton}" Click="ModeClicked" AutomationProperties.Name="Lyrics">
          <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE90A;" Width="19" Style="{StaticResource MenuGlyph}"/><TextBlock Text="Lyrics"/></StackPanel>
         </Button>
-        <Button x:Name="SettingsStripButton" Tag="Strip" Style="{StaticResource SettingsChoiceButton}" Click="ModeClicked" AutomationProperties.Name="Strip" ToolTip="Floating translucent lyric strip">
+        <Button x:Name="SettingsStripButton" Tag="Strip" Padding="2,4" Style="{StaticResource SettingsChoiceButton}" Click="ModeClicked" AutomationProperties.Name="Strip" ToolTip="Floating translucent lyric strip">
          <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8C4;" Width="19" Style="{StaticResource MenuGlyph}"/><TextBlock Text="Strip"/></StackPanel>
         </Button>
        </UniformGrid>
@@ -360,6 +459,13 @@
         </Button>
        </UniformGrid>
       </Border>
+      <DockPanel Margin="7,8,7,0">
+       <TextBlock x:Name="CardOpacityValue" DockPanel.Dock="Right" FontSize="11" Foreground="{StaticResource AccentBrush}"/>
+       <TextBlock Text="Card background opacity" Style="{StaticResource SettingsLabel}"/>
+      </DockPanel>
+      <Slider x:Name="CardOpacitySlider" Minimum="50" Maximum="100" TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="5"
+       Style="{StaticResource OpacityControl}" Margin="4,2,4,0" AutomationProperties.Name="Card background opacity, percent"
+       ToolTip="Darken album art or increase the opacity of the plain card without dimming text."/>
       <Border Style="{StaticResource SettingsDivider}"/>
       <TextBlock Text="Player size and motion" Style="{StaticResource SettingsLabel}" Margin="7,0,0,3"/>
       <CheckBox x:Name="CompactMenu" Tag="&#xE73F;" Content="Compact player" Style="{StaticResource SwitchStyle}" Click="CompactSettingClicked"/>
@@ -384,17 +490,37 @@
       <TextBlock Text="Lyrics" Style="{StaticResource SettingsLabel}" Margin="7,0,0,3"/>
       <CheckBox x:Name="OnlineMenu" Tag="&#xE774;" Content="Online lyrics" Style="{StaticResource SwitchStyle}" Click="OnlineChanged"/>
       <CheckBox x:Name="PersistLyricCacheMenu" Tag="&#xE74E;" Content="Cache lyrics offline" Style="{StaticResource SwitchStyle}" Click="PersistLyricCacheChanged"
-       ToolTip="Save fetched LRCLIB lyrics locally for instant repeat loads"/>
-      <TextBlock Text="When enabled, track title, artist, album and duration are sent to LRCLIB."
+       ToolTip="Save retrieved lyrics locally for faster repeat playback"/>
+      <TextBlock Text="Online searches send title, artist, album and duration to LRCLIB. If needed, Cadence also sends title and artist to NetEase and Lyrics.ovh."
        Foreground="{StaticResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="29,0,7,4"/>
-      <Button Tag="&#xE8E5;" Content="Open lyrics file" Style="{StaticResource SettingsActionButton}" Click="LoadLocalLyrics" ToolTip="Open a local .lrc or .txt file"/>
+      <UniformGrid Rows="1">
+       <Button Tag="&#xE8E5;" Content="Open lyrics file" Style="{StaticResource SettingsActionButton}" Click="LoadLocalLyrics" ToolTip="Open a local .lrc or .txt file"/>
+       <Button x:Name="LyricsFolderButton" Tag="&#xE8DA;" Content="Lyrics folder" Style="{StaticResource SettingsActionButton}" Click="OpenLyricsFolder"
+        ToolTip="Open data/lyrics and add Artist - Title.lrc or .txt files for automatic loading." AutomationProperties.Name="Open data/lyrics folder"/>
+      </UniformGrid>
+      <TextBlock x:Name="LyricsFolderNotice" Visibility="Collapsed" FontSize="11" TextWrapping="Wrap" Margin="7,2,7,4" Foreground="{StaticResource MutedBrush}"/>
       <Button Tag="&#xE72C;" Content="Retry lyrics" Style="{StaticResource SettingsActionButton}" Click="RetryLyrics"/>
+      <StackPanel x:Name="SpotifySettingsPanel"/>
       <Border Style="{StaticResource SettingsDivider}"/>
       <TextBlock Text="Behavior" Style="{StaticResource SettingsLabel}" Margin="7,0,0,3"/>
+      <CheckBox x:Name="StartupMenu" Style="{StaticResource SwitchStyle}" ContentTemplate="{x:Null}" Click="StartupClicked"
+       AutomationProperties.Name="Start Cadence when I sign in to Windows" ToolTip="Start this copy of Cadence when your Windows account signs in.">
+       <DockPanel>
+        <TextBlock Text="&#xE7E8;" Width="22" Style="{StaticResource MenuGlyph}"/>
+        <TextBlock Text="Start Cadence when I sign in to Windows" TextWrapping="Wrap" Margin="0,3,4,3"/>
+       </DockPanel>
+      </CheckBox>
+      <TextBlock x:Name="StartupNotice" Visibility="Collapsed" FontSize="11" TextWrapping="Wrap" Margin="29,2,7,4" Foreground="{StaticResource MutedBrush}"/>
       <CheckBox x:Name="StartHiddenMenu" Tag="&#xE921;" Content="Start hidden in tray" Style="{StaticResource SwitchStyle}" Click="StartHiddenChanged"/>
       <CheckBox x:Name="PinMenu" Tag="&#xE718;" Content="Always on top" Style="{StaticResource SwitchStyle}" Click="PinSettingClicked"/>
       <CheckBox x:Name="GhostModeMenu" Tag="&#xED1A;" Content="Ghost mode (click-through)" Style="{StaticResource SwitchStyle}" Click="GhostModeChanged"
        ToolTip="Clicks pass through the widget; hold Alt to interact or press Ctrl+Alt+G"/>
+      <DockPanel Margin="29,3,7,0">
+       <TextBlock x:Name="GhostOpacityValue" DockPanel.Dock="Right" FontSize="11" Foreground="{StaticResource AccentBrush}"/>
+       <TextBlock Text="Ghost opacity" Style="{StaticResource SettingsLabel}"/>
+      </DockPanel>
+      <Slider x:Name="GhostOpacitySlider" Minimum="35" Maximum="90" TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="5"
+       Style="{StaticResource OpacityControl}" Margin="26,2,4,2" AutomationProperties.Name="Ghost opacity, percent"/>
       <CheckBox x:Name="TrackPeekMenu" Tag="&#xE7E7;" Content="Peek on track change" Style="{StaticResource SwitchStyle}" Click="TrackPeekChanged"
        ToolTip="Briefly peek the new track when tucked at the right edge"/>
       <CheckBox x:Name="RememberDockMenu" Tag="&#xE787;" Content="Remember dock position" Style="{StaticResource SwitchStyle}" Click="RememberDockChanged"

@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.8.0 (2026-12-27)
+
+### Library and playback
+
+- Press **P** in fullscreen to pin Spotify playlist, album and track links, revisit songs from this session and browse locally marked tracks.
+- Optional Spotify Connect adds playlists, Liked Songs, Up Next, search and device transfer. Windows media controls remain the default. Syncing marks to Spotify requires a separate opt-in and a matching active song.
+- Browser sign-in uses PKCE and a loopback callback. Windows DPAPI protects tokens for the current user. Offline demos and UI checks use sample library data.
+
+### Fullscreen and floating player
+
+- Added lyric size and scene dimming, adaptive contrast, a source indicator, per-track timing controls, retry and local import in fullscreen.
+- Added pinnable controls, shortcut help, display switching, track and action notices, and cancel buttons for active sleep and A–B tools.
+- Added fullscreen buttons on the widget and top dock, an **Exit Ghost** control while holding Alt, independent Ghost and card opacity controls, and a shortcut to the lyrics folder.
+- Windows startup is off by default and applies only to the selected copy of Cadence. Existing 0.7.x preference journals remain readable.
+
+---
+
 ## 0.7.1 (2026-12-25)
 
 ### 4-Stage Automatic Lyrics Engine (Zero Login / Zero Cookies)

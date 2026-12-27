@@ -13,7 +13,7 @@ using Cadence.Core;
 
 namespace Cadence.Windows;
 
-internal sealed class ImmersiveWindow : Window
+internal sealed partial class ImmersiveWindow : Window
 {
     private readonly Grid _background = new() { ClipToBounds = true, IsHitTestVisible = false };
     private readonly Grid _chrome = new();
@@ -38,7 +38,7 @@ internal sealed class ImmersiveWindow : Window
     internal Button PhraseButton { get; } = new()
     {
         Padding = new Thickness(12, 9, 12, 9), VerticalAlignment = VerticalAlignment.Top,
-        HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 25, 84, 0),
+        HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0),
         FocusVisualStyle = null
     };
     private readonly TextBlock _phraseLabel = new() { FontSize = 13, FontWeight = FontWeights.SemiBold,
@@ -68,7 +68,9 @@ internal sealed class ImmersiveWindow : Window
         Left = owner.Left;
         Top = owner.Top;
         Background = Brushes.Black;
+        _owner = owner;
         Player = new ImmersivePlayer(owner);
+        Library = new ImmersiveLibraryDrawer(owner);
         English = new OfflineEnglish(Lyrics, Picker);
         Picker.EnglishButton.Click += (_, _) => owner.ToggleEnglish();
         ConfigureExitButton();
@@ -79,21 +81,29 @@ internal sealed class ImmersiveWindow : Window
         AutomationProperties.SetAcceleratorKey(PhraseButton, "R");
         PhraseButton.Click += async (_, _) => await owner.TogglePhraseAsync();
         _chrome.Children.Add(Player);
-        _chrome.Children.Add(PhraseButton);
+        BuildHud();
         _chrome.Children.Add(Picker);
         Picker.Chosen += owner.SetImmersiveView;
-        Picker.OpenChanged += FitGallery;
+        Picker.OpenChanged += () => { if (Picker.IsOpen) Library.SetOpen(false); FitGallery(); };
+        Library.OpenChanged += () =>
+        {
+            if (Library.IsOpen) Picker.SetOpen(false);
+            Player.SetLibraryState(Library.IsOpen);
+            RevealControls();
+            FitGallery();
+        };
+        _chrome.Children.Add(Library);
         _chrome.Children.Add(ExitButton);
         _chrome.Children.Add(KeyboardCue);
-        Content = new Grid { Children = { _background, Sparks, Lyrics, _chrome } };
+        Content = new Grid { Children = { _background, Sparks, _dim, Lyrics, _chrome, _playingToast, _help, _actionToast } };
         GotKeyboardFocus += (_, _) => UpdateCue();
         Picker.Toggle.SizeChanged += (_, _) => UpdateCue();
         LostKeyboardFocus += (_, _) => KeyboardCue.Visibility = Visibility.Collapsed;
-        SizeChanged += (_, args) => { Picker.Fit(args.NewSize); FitGallery(); UpdateCue(); };
+        SizeChanged += (_, args) => { Picker.Fit(args.NewSize); Library.Fit(args.NewSize); FitGallery(); UpdateCue(); };
 
         Loaded += (_, _) => { FillMonitor(); Player.RefreshVolume(); RevealControls(); };
         Activated += (_, _) => RevealControls();
-        Closed += (_, _) => { _idle.Stop(); Sparks.Clear(); English.Dispose(); };
+        Closed += (_, _) => { Library.SetOpen(false); _idle.Stop(); _noticeTimer.Stop(); _trackTimer.Stop(); Sparks.Clear(); English.Dispose(); };
         PreviewMouseMove += (_, e) =>
         {
             var position = e.GetPosition(this);
@@ -102,66 +112,32 @@ internal sealed class ImmersiveWindow : Window
             PointerTarget = new Point(position.X / Math.Max(1, ActualWidth), position.Y / Math.Max(1, ActualHeight));
             RevealControls();
         };
-        PreviewMouseDown += (_, _) =>
+        PreviewMouseDown += (_, e) =>
         {
             _keyboardMode = false;
             UpdateCue();
             RevealControls();
+            if (HelpOpen) return;
+            if (Library.IsOpen && !Library.IsMouseOver && !Player.LibraryButton.IsMouseOver)
+            {
+                Library.SetOpen(false);
+                if (!ExitButton.IsMouseOver && !Player.IsMouseOver && !Picker.IsMouseOver)
+                    e.Handled = true;
+            }
             _closingGallery = Picker.IsOpen && !Picker.IsMouseOver;
             if (_closingGallery) Picker.SetOpen(false);
         };
         MouseLeftButtonDown += (_, e) =>
         {
-            if (_closingGallery || _chrome.IsMouseOver || Lyrics.PlainScroll.IsVisible || ReducedMotion) return;
+            if (_closingGallery || HelpOpen || _chrome.IsMouseOver || Lyrics.PlainScroll.IsVisible || ReducedMotion) return;
             Point point = e.GetPosition(this);
             Emit(new Point(point.X / Math.Max(1, ActualWidth), point.Y / Math.Max(1, ActualHeight)));
         };
         PreviewMouseWheel += (_, _) => RevealControls();
-        PreviewKeyDown += async (_, e) =>
-        {
-            if (e.Key == Key.B && Keyboard.Modifiers == ModifierKeys.None)
-            {
-                e.Handled = true;
-                // Keep the controls hidden when tapping along with a track.
-                if (!e.IsRepeat && !ReducedMotion)
-                    Emit(new Point(_tap % 2 == 0 ? .18 : .82, .25 + (_tap * .317 % .5)));
-                return;
-            }
-            RevealControls();
-            if (e.Key is Key.Tab or Key.Left or Key.Right or Key.Up or Key.Down)
-            {
-                _keyboardMode = true;
-                UpdateCue();
-            }
-            if (e.Key == Key.Escape && Picker.IsOpen)
-            {
-                _keyboardMode = false;
-                UpdateCue();
-                Picker.SetOpen(false);
-                e.Handled = true;
-                return;
-            }
-            if (e.Key is Key.V or Key.L or Key.G or Key.C or Key.R or Key.T && Keyboard.Modifiers == ModifierKeys.None)
-            {
-                e.Handled = true;
-                if (e.IsRepeat) return;
-                _keyboardMode = false;
-                UpdateCue();
-                if (e.Key == Key.G) Picker.SetOpen(!Picker.IsOpen);
-                else if (e.Key == Key.T) owner.ToggleEnglish();
-                else if (e.Key == Key.C) owner.ChangeInk();
-                else if (e.Key == Key.R) await owner.TogglePhraseAsync();
-                else if (e.Key == Key.L) owner.ChangeLyricLayout();
-                else owner.ChangeVisualizer();
-                return;
-            }
-            if (e.Key is not (Key.Escape or Key.F11)) return;
-            e.Handled = true;
-            if (!e.IsRepeat) Close();
-        };
+        PreviewKeyDown += OnShortcut;
         _idle.Tick += (_, _) =>
         {
-            if (Mouse.LeftButton == MouseButtonState.Pressed && IsMouseOver) return;
+            if (HoldControls || (Mouse.LeftButton == MouseButtonState.Pressed && IsMouseOver)) return;
             HideControls();
         };
     }
@@ -204,13 +180,15 @@ internal sealed class ImmersiveWindow : Window
         bool upright = ActualWidth < ActualHeight * 1.14;
         double lower = planet ? ActualHeight * .105 : 0;
         Lyrics.Margin = Picker.IsOpen && wide ? new Thickness(428, 0, 0, lower) :
+            Library.IsOpen && ActualWidth >= 1100 ? new Thickness(0, 0, Library.ReservedWidth, lower) :
             !vinyl ? new Thickness(0, 0, 0, lower) : upright ? new Thickness(0, ActualHeight * .28, 0, 0) :
             new Thickness(ActualWidth * .025, 0, ActualWidth * .43, 0);
-        _phraseLabel.Visibility = ActualWidth < 520 ? Visibility.Collapsed : Visibility.Visible;
+        _phraseLabel.Visibility = ActualWidth < 655 ? Visibility.Collapsed : Visibility.Visible;
         PhraseButton.Visibility = ActualWidth >= 366 && PhraseButton.IsEnabled ? Visibility.Visible : Visibility.Collapsed;
-        Lyrics.Opacity = Picker.IsOpen && !wide ? 0 : 1;
-        Lyrics.IsHitTestVisible = !Picker.IsOpen;
-        _idle.Interval = TimeSpan.FromSeconds(Picker.IsOpen ? 8 : 2.6);
+        Lyrics.Opacity = Picker.IsOpen && !wide ? 0 : Library.IsOpen && ActualWidth < 1100 ? .14 : 1;
+        Lyrics.IsHitTestVisible = !Picker.IsOpen && !Library.IsOpen;
+        FitHud();
+        _idle.Interval = TimeSpan.FromSeconds(2.6);
         if (!_hidden && IsVisible) { _idle.Stop(); _idle.Start(); }
     }
 
@@ -238,6 +216,7 @@ internal sealed class ImmersiveWindow : Window
         Lyrics.ClearHover();
         // The X remains a live corner target, but an invisible timeline must not seek.
         Player.IsHitTestVisible = false;
+        _tools.IsHitTestVisible = _utilities.IsHitTestVisible = false;
         PhraseButton.IsHitTestVisible = false;
         Player.HidePreview();
         Fade(_chrome, 0);
@@ -336,6 +315,9 @@ internal sealed class ImmersiveWindow : Window
             Mouse.UpdateCursor();
             Player.RefreshVolume();
             Player.IsHitTestVisible = true;
+            _tools.IsHitTestVisible = _utilities.IsHitTestVisible = true;
+            _trackTimer.Stop();
+            Fade(_playingToast, 0);
             PhraseButton.IsHitTestVisible = true;
             Picker.IsHitTestVisible = true;
             Fade(_chrome, 1);
@@ -362,9 +344,13 @@ internal sealed class ImmersiveWindow : Window
 
     private void FillMonitor()
     {
+        var displays = System.Windows.Forms.Screen.AllScreens;
+        _monitor.Visibility = displays.Length > 1 ? Visibility.Visible : Visibility.Collapsed;
         if (!ShowActivated) return; // Keep offscreen verification at its requested size and position.
         // PerMonitorV2 gives both APIs physical coordinates, including negative monitor origins.
-        var bounds = System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(Owner).Handle).Bounds;
+        var screen = Array.Find(displays, display => display.DeviceName == _owner.ImmersivePreferences.ImmersiveMonitor)
+            ?? System.Windows.Forms.Screen.FromHandle(new WindowInteropHelper(Owner).Handle);
+        var bounds = screen.Bounds;
         const uint noZOrder = 0x0004, noActivate = 0x0010;
         SetWindowPos(new WindowInteropHelper(this).Handle, IntPtr.Zero,
             bounds.Left, bounds.Top, bounds.Width, bounds.Height, noZOrder | noActivate);

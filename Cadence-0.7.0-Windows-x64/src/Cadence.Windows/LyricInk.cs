@@ -210,6 +210,10 @@ internal sealed class LyricInk
     private static void Set(LinearGradientBrush brush, int index, Color color, double offset)
     {
         var stop = brush.GradientStops[index];
+        // Keep each stop bright enough against the darkest allowed album ink.
+        // A weighted floor also covers every interpolated color between stops.
+        double light = (.2126 * color.R + .7152 * color.G + .0722 * color.B) / 255;
+        if (light < .69) color = ArtworkPalette.Blend(color, Colors.White, (.69 - light) / (1 - light));
         if (stop.Color != color) stop.Color = color;
         offset = Math.Clamp(offset, 0, 1);
         if (Math.Abs(stop.Offset - offset) > 0.0005) stop.Offset = offset;

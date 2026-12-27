@@ -42,18 +42,19 @@ public sealed record LyricDocument(IReadOnlyList<LyricLine> Lines, string? Plain
 
 public static partial class LrcParser
 {
-    [GeneratedRegex(@"\[(\d{1,3}):([0-5]\d)(?:[.:](\d{1,3}))?\]")]
+    [GeneratedRegex(@"\[([0-9]{1,3}):([0-5][0-9])(?:[.:]([0-9]{1,3}))?\]")]
     private static partial Regex Stamp();
-    [GeneratedRegex(@"\[offset:([+-]?\d+)\]", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"\[offset:([+-]?[0-9]+)\]", RegexOptions.IgnoreCase)]
     private static partial Regex Offset();
     public static LyricDocument Parse(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
         double offset = 0;
         var match = Offset().Match(text);
-        if (match.Success && long.TryParse(match.Groups[1].Value, out var milliseconds)) offset = milliseconds / 1000d;
+        if (match.Success && long.TryParse(match.Groups[1].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var milliseconds)) offset = milliseconds / 1000d;
         var lines = new List<LyricLine>();
-        foreach (var row in text.Replace("\r", "").Split('\n'))
+        using var reader = new StringReader(text);
+        while (reader.ReadLine() is { } row)
         {
             var stamps = Stamp().Matches(row);
             if (stamps.Count == 0) continue;

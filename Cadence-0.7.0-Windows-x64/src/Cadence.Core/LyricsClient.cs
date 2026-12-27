@@ -8,7 +8,7 @@ public sealed record LyricsResult(LyricDocument? Document, string Status);
 
 public sealed class LyricsClient(HttpClient http, LyricDiskCache? diskCache = null, LocalLyricLibrary? localLibrary = null)
 {
-    private const string UserAgent = "Cadence/0.7.1 (Windows Spotify companion; https://github.com/notEhEnG/spotify-widget)";
+    private const string UserAgent = "Cadence/0.8.0 (Windows Spotify companion; https://github.com/notEhEnG/spotify-widget)";
     private const string NetEaseUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) " + UserAgent;
     private const int MaxResponseBytes = 1_000_000;
 
@@ -17,7 +17,7 @@ public sealed class LyricsClient(HttpClient http, LyricDiskCache? diskCache = nu
     private DateTimeOffset _retryAfter = DateTimeOffset.MinValue;
     public bool UseDiskCache { get; set; } = diskCache is not null;
 
-    public async Task<LyricsResult> GetAsync(TrackIdentity track, CancellationToken cancellation)
+    public async Task<LyricsResult> GetAsync(TrackIdentity track, CancellationToken cancellation, bool refresh = false)
     {
         if (string.IsNullOrWhiteSpace(track.Title) || string.IsNullOrWhiteSpace(track.Artist) || !double.IsFinite(track.Duration) || track.Duration is < 1 or > 3600)
             return new(null, "Lyrics need a song title, artist and duration.");
@@ -30,8 +30,8 @@ public sealed class LyricsClient(HttpClient http, LyricDiskCache? diskCache = nu
         try
         {
             // 1) RAM cache & persistent disk cache.
-            if (_cache.TryGetValue(track.Key, out var hit) && hit.Expires > DateTimeOffset.UtcNow) return hit.Result;
-            if (UseDiskCache && diskCache?.TryLoad(track) is { } diskHit)
+            if (!refresh && _cache.TryGetValue(track.Key, out var hit) && hit.Expires > DateTimeOffset.UtcNow) return hit.Result;
+            if (!refresh && UseDiskCache && diskCache?.TryLoad(track) is { } diskHit)
                 return Remember(track, diskHit);
 
             // 2) Provider rate-limit cooldown.

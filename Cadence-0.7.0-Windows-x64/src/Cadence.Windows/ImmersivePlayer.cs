@@ -36,10 +36,12 @@ internal sealed class ImmersivePlayer : Grid
     private readonly StackPanel _center = new() { MaxWidth = 760 };
     private readonly StackPanel _output = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
     private MediaSnapshot? _last;
-    private bool _updating, _marked;
+    private bool _updating, _marked, _liked, _markBusy;
+    private readonly Button _exit;
     private int _lastSecond = -1;
     internal Button PlayButton { get; }
     internal Button VisualizerButton { get; }
+    internal Button LibraryButton { get; }
     internal Slider Timeline { get; }
     internal Path WaveBack { get; } = new() { IsHitTestVisible = false, ClipToBounds = true, Opacity = .56 };
     internal Path WaveFront { get; } = new() { IsHitTestVisible = false, ClipToBounds = true };
@@ -131,11 +133,15 @@ internal sealed class ImmersivePlayer : Grid
             await _owner.ImmersiveCommandAsync("volume", _volume.Value);
             ShowVolume(false);
         };
-        var exit = ActionButton("Exit fullscreen (Esc)", "exit");
+        var exit = _exit = ActionButton("Exit fullscreen (Esc)", "exit");
         exit.Content = Icon("M3,9 H9 V3 M15,3 V9 H21 M3,15 H9 V21 M15,21 V15 H21", Brushes.White);
         VisualizerButton = ActionButton("Change visualizer", "scene");
         VisualizerButton.Content = Icon("M3,17 L9,8 15,17 M12,13 L16,7 21,17 Z M3,17 H21 M6,4 A2,2 0 1 1 5.99,4 Z", Soft);
         AutomationProperties.SetAcceleratorKey(VisualizerButton, "V");
+        LibraryButton = ActionButton("Playlists and library (P)", "library");
+        AutomationProperties.SetAcceleratorKey(LibraryButton, "P");
+        SetLibraryState(false);
+        _output.Children.Add(LibraryButton);
         _output.Children.Add(VisualizerButton);
         _output.Children.Add(_mute);
         _output.Children.Add(_volume);
@@ -217,7 +223,15 @@ internal sealed class ImmersivePlayer : Grid
         _center.Margin = narrow ? new Thickness(0, 6, 0, 0) : new Thickness(8, 0, 8, 0);
         _art.Width = _art.Height = narrow ? 44 : 58;
         _volume.Width = narrow ? Math.Clamp(ActualWidth * 0.16, 54, 100) : 112;
-        _volume.Visibility = ActualWidth < 400 ? Visibility.Collapsed : Visibility.Visible;
+        _volume.Visibility = ActualWidth < 450 ? Visibility.Collapsed : Visibility.Visible;
+        _exit.Visibility = ActualWidth < 520 || (!narrow && ActualWidth < 1060) ? Visibility.Collapsed : Visibility.Visible;
+        VisualizerButton.Visibility = ActualWidth < 385 ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    internal void SetLibraryState(bool open)
+    {
+        LibraryButton.Content = Icon("M3,5 V19 M8,5 V19 M13,5 L19,19", open ? Green : Brushes.White);
+        AutomationProperties.SetItemStatus(LibraryButton, open ? "Expanded" : "Collapsed");
     }
 
     internal void DescribeVisualizer(string name) => Describe(VisualizerButton, $"{name} · Change visualizer (V)");
@@ -316,7 +330,8 @@ internal sealed class ImmersivePlayer : Grid
 
     internal void Update(MediaSnapshot snapshot, ImageSource? cover, double position, bool marked)
     {
-        if (!ReferenceEquals(snapshot, _last) || marked != _marked)
+        bool liked = _owner.SpotifyMarkActive;
+        if (!ReferenceEquals(snapshot, _last) || marked != _marked || liked != _liked || _markBusy != _owner.SpotifyMarkBusy)
         {
             if (!snapshot.IsSameTrack(_last ?? snapshot) || !snapshot.CanSeek)
             {
@@ -325,6 +340,9 @@ internal sealed class ImmersivePlayer : Grid
             }
             _last = snapshot;
             _marked = marked;
+            _liked = liked;
+            _markBusy = _owner.SpotifyMarkBusy;
+            _mark.IsEnabled = !_markBusy;
             _title.Text = snapshot.HasTrack ? snapshot.Title : "Waiting for playback";
             _artist.Text = snapshot.HasTrack ? snapshot.Artist : snapshot.Message;
             _title.ToolTip = _title.Text;
@@ -332,9 +350,9 @@ internal sealed class ImmersivePlayer : Grid
             _art.Visibility = cover is null ? Visibility.Collapsed : Visibility.Visible;
             _art.Background = cover is null ? null : new ImageBrush(cover) { Stretch = Stretch.UniformToFill };
             _mark.Visibility = snapshot.HasTrack ? Visibility.Visible : Visibility.Collapsed;
-            _mark.Content = Icon("M12,2 A10,10 0 1 1 11.99,2 Z " + (marked
-                ? "M7,12 L11,16 L17,9" : "M7,12 H17 M12,7 V17"), marked ? Green : Soft);
-            Describe(_mark, marked ? "Remove track mark" : "Mark track in Cadence");
+            _mark.Content = Icon("M12,2 A10,10 0 1 1 11.99,2 Z " + (marked || liked
+                ? "M7,12 L11,16 L17,9" : "M7,12 H17 M12,7 V17"), marked || liked ? Green : Soft);
+            Describe(_mark, _markBusy ? "Updating Spotify…" : liked ? "Liked on Spotify" : marked ? "Remove track mark" : "Mark track in Cadence");
             _shuffle.Visibility = snapshot.ShuffleActive.HasValue ? Visibility.Visible : Visibility.Hidden;
             _shuffle.Content = Icon("M2,6 H5 C10,6 14,18 18,18 H22 M19,15 L22,18 L19,21 M2,18 H5 Q8,18 10,15 M14,9 Q16,6 18,6 H22 M19,3 L22,6 L19,9",
                 snapshot.ShuffleActive == true ? Green : Soft);

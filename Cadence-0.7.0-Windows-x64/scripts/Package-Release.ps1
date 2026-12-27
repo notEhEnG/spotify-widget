@@ -1,5 +1,5 @@
 param(
-    [string]$Version = '0.7.1',
+    [string]$Version = '0.8.0',
     [string]$SdkPath,
     [string]$OutputDir,
     [string]$TranslatorSource,
@@ -65,7 +65,7 @@ function Assert-NoPersonalData {
     $resolvedRoot = (Resolve-Path -LiteralPath $RootPath).Path.TrimEnd('\', '/')
     $alwaysForbiddenDirNames = @('lyrics-cache', 'translations', '.git', '.tools', 'Archived', '__pycache__')
     $rootOrAppForbiddenDirNames = @('data', 'bin', 'obj')
-    $forbiddenFilePattern = '(?i)^(settings\.jsonl|errors\.log|PROJECT_MEMORY\.md|desktop\.ini)$|\.(user|pyc|lrc)$'
+    $forbiddenFilePattern = '(?i)^(settings\.jsonl|spotify-auth\.bin.*|pinned-playlists\.json.*|errors\.log|PROJECT_MEMORY\.md|desktop\.ini)$|\.(user|pyc|lrc)$'
 
     $violations = New-Object System.Collections.Generic.List[string]
     foreach ($item in Get-ChildItem -LiteralPath $resolvedRoot -Recurse -Force) {
@@ -201,10 +201,10 @@ if (-not $SkipBuild) {
         if ($proc.ExitCode -ne 0) {
             throw "Offscreen UI verification failed with exit code $($proc.ExitCode). Inspect $uiTemp."
         }
-        $uiJson = Get-ChildItem -LiteralPath $uiTemp -Filter '*.json' | Select-Object -First 1
+        $uiJson = Get-Item -LiteralPath (Join-Path $uiTemp 'ui-verification.json') -ErrorAction SilentlyContinue
         if (-not $uiJson) { throw "UI verification did not emit a JSON report in $uiTemp." }
         $uiData = Get-Content -LiteralPath $uiJson.FullName -Raw | ConvertFrom-Json
-        if ($uiData.status -and $uiData.status -ne 'PASS') {
+        if ($uiData.status -ne 'PASS' -or $uiData.liveSpotifyCommandsSent -ne 0 -or $uiData.networkLyricsRequestsSent -ne 0) {
             throw "UI verification status was '$($uiData.status)', expected 'PASS'."
         }
         Copy-Item -LiteralPath $uiJson.FullName -Destination $uiReportPath -Force
@@ -377,6 +377,12 @@ $manifest = [ordered]@{
 $manifestPath = Join-Path $OutputDir 'release-manifest.json'
 $manifestJson = $manifest | ConvertTo-Json -Depth 10
 [System.IO.File]::WriteAllText($manifestPath, $manifestJson + "`n", (New-Object System.Text.UTF8Encoding($false)))
+
+$notesName = "RELEASE_NOTES_v$Version.md"
+$notes = Join-Path $projectRoot $notesName
+if (Test-Path -LiteralPath $notes) {
+    Copy-Item -LiteralPath $notes -Destination (Join-Path $OutputDir $notesName) -Force
+}
 
 Write-Host ''
 Write-Host '=== Release packaging complete ==='

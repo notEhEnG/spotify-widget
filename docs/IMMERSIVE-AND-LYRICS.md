@@ -1,10 +1,10 @@
 # Immersive Mode, Synchronized Lyrics & Offline Subtitles
 
-Cadence combines a 4-stage automatic lyrics pipeline (local `.lrc`/`.txt` library plus opt-in multi-provider online lookup), manual `.lrc` import, per-track timing offsets, an audio-reactive fullscreen visualizer, and optional local offline English subtitles — all with **zero Spotify login or cookie scraping**.
+Press **F11** to enter fullscreen, **P** for your library and **?** for keyboard help. Lyrics, local links and marks work without a separate Spotify login. [Spotify Connect](SPOTIFY-CONNECT.md) adds account features independently of online lyric lookup.
 
 ---
 
-## 1. 4-Stage Automatic Lyrics Lookup (0.7.1)
+## 1. Automatic Lyrics Lookup
 
 Whenever the active track changes, Cadence resolves lyrics through four ordered stages:
 
@@ -18,8 +18,8 @@ Whenever the active track changes, Cadence resolves lyrics through four ordered 
 Online providers are **off by default**. Cadence never contacts any lyrics server until you explicitly turn on **Settings → Online lyrics** — only Stage 1 (your local `app\data\lyrics\` folder) runs while Online lyrics is off.
 
 When **Online lyrics** is enabled:
-- Cadence sends only the active track's **title**, **artist**, **album**, and **duration** over HTTPS using the User-Agent `Cadence/0.7.1 (Windows Spotify companion; https://github.com/notEhEnG/spotify-widget)`.
-- **Zero Spotify credentials, cookies, user IDs, or listening history** are ever transmitted.
+- Cadence sends only the active track's **title**, **artist**, **album**, and **duration** over HTTPS using the User-Agent `Cadence/0.8.0 (Windows Spotify companion; https://github.com/notEhEnG/spotify-widget)`.
+- Lyrics providers do not receive your Spotify authorization tokens, cookies or listening history.
 - Switching tracks immediately cancels any in-flight network requests.
 - Every provider enforces a **1 MB response size cap**, strict metadata/duration validation, and graceful error handling. HTTP `429 Too Many Requests` responses on LRCLIB honor `Retry-After` (minimum 1-minute cooldown) without spamming retries or firing fallback calls.
 
@@ -73,7 +73,7 @@ If LRCLIB does not return synced lyrics (and no `429` cooldown is active), Caden
 ## 2. Manual `.lrc` / `.txt` Import & Timing Offsets
 
 ### Importing Local Lyrics on Demand
-In addition to the auto-loaded `app\data\lyrics\` folder, you can open **Settings → Open lyrics file** and choose any `.lrc` or `.txt` file from anywhere on disk:
+Choose **Settings → Lyrics folder** to open the automatic library. To select one file for the current song, use **Settings → Open lyrics file** or **Load .lrc** in fullscreen.
 - Applies to the **current track** immediately.
 - Supports standard `[mm:ss]`, `[mm:ss.xx]`, `[mm:ss.xxx]`, multi-timestamp lines (`[00:12.50][01:04.20]Chorus`), and `[offset:+/-ms]` LRC header tags.
 - Plain untimed `.txt` files (or `.lrc` files without valid timestamps) display as clean scrollable text in both the Lyrics card and Immersive fullscreen.
@@ -92,12 +92,31 @@ If synced lyrics run slightly early or late for a specific recording:
 
 ## 3. Immersive Fullscreen Mode (`F11`)
 
-Launch fullscreen lyrics in any of three ways:
+Use any of these controls to enter fullscreen.
 - Press **`F11`** while Cadence is focused
 - Open **More options (`⋮`) → Immersive lyrics**
-- Click the **Immersive** button inside the **Lyrics** view
+- Choose the fullscreen icon on the floating player or top dock, or **Immersive** in Lyrics view.
 
-Immersive mode expands to fill the monitor containing the widget (covering the taskbar), remembers your preferred **Scene**, **Layout**, **Lyric ink**, and **English subtitles** setting, and restores your previous floating/docked window layout when you exit.
+Use **Shift+M** to switch displays when more than one is connected. Cadence remembers your preferred display and restores your previous widget layout on exit.
+
+### Library and playlists
+
+Open the right-hand drawer with **P** or the library button. On wide displays the lyrics move aside. On narrower displays the drawer overlays them. Press **Escape** or click outside to close it.
+
+| Location | What to do |
+| --- | --- |
+| **This PC → Pinned** | Select **+ Pin link** and paste a Spotify playlist, album or track URL or URI. Give it a name. Select the pin to open it in Spotify. Manage pins to rename, reorder or remove them. |
+| **This PC → Recent / Marked** | Browse the current session or saved local marks. Copy a title and artist or open the song in Spotify. |
+| **Spotify → Playlists** | Filter playlists, open one and choose **Play Playlist** or select a track to start at that position. |
+| **Spotify → Liked** | Filter saved tracks. To send future mark changes to Spotify, enable **Sync marks with Liked Songs** in Settings. |
+| **Spotify → Queue** | See the current track and upcoming songs. Select **+ Queue** on a playlist or search result to add it. |
+| **Spotify → Search** | Search tracks and playlists or transfer playback to an available device. |
+
+Spotify tabs require [optional setup](SPOTIFY-CONNECT.md) outside the offline preview. Pins live in `app/data/pinned-playlists.json`. If editing by hand, close Cadence first. Use a JSON array with one `name` and `uri` per object, up to 500 unique pins.
+
+### Readability and timing
+
+Open **G** to adjust **Text size** from Small to Extra Large and **Dim scene** from 0% to 65%. Close the gallery to see the lyric source and timing controls. **[** shifts lyrics earlier, **]** later. Use **Retry** to look again or **Load .lrc** for a local file. Select the active sleep or A–B badge to cancel that tool.
 
 ### Scenes (`V` or Gallery `G`)
 
@@ -135,7 +154,7 @@ Immersive mode expands to fill the monitor containing the widget (covering the t
   - Very short consecutive lines are automatically grouped to meet a **2-second minimum** loop length.
   - The final lyric line caps its loop at **6 seconds** so long instrumental outros are not repeated.
   - An aquamarine range indicator appears under the fullscreen waveform. Press **`R`** again, seek outside the range, or exit fullscreen to stop looping.
-- **Auto-Hide Chrome & Exit:** The player bar, gallery trigger, **X** button, and mouse cursor fade out automatically after **2.6 seconds** of inactivity (**8 seconds** while the gallery is open). Move the pointer or press a key to reveal them. The top-right screen corner remains a live click target to exit even while faded out.
+- **Auto-hide** — Controls fade after 2.6 seconds of inactivity. Hover over the player or top controls, keep a panel open, or press **H** to keep controls visible. When controls are hidden, a track change briefly shows the new song without revealing the player.
 
 ---
 
@@ -166,7 +185,17 @@ Immersive mode expands to fill the monitor containing the widget (covering the t
 
 | Shortcut | Action |
 | --- | --- |
-| **`F11`** or **`Escape`** | Exit fullscreen and return to your previous view *(if the Gallery is open, **`Escape`** closes the Gallery first)* |
+| **F11** / **Esc** | Exit fullscreen. Esc closes the current panel first. |
+| **P** | Open or close the library |
+| **H** | Pin or unpin playback controls |
+| **?** / **F1** | Show or close keyboard help |
+| **Shift+M** | Switch monitor |
+| **Ctrl+Plus** / **Ctrl+Minus** | Increase or decrease lyric size |
+| **[** / **]** | Shift lyrics earlier or later by 0.5 seconds |
+| **Left** / **Right** | Seek 5 seconds. Hold Shift for 1 second. |
+| **Up** / **Down** | Change volume by 5% |
+| **M** | Mute or unmute |
+| **N** / **Shift+P** | Next or previous track |
 | **`G`** | Open or close the **Gallery** (scenes, layouts, lyric ink, and English subtitles toggle) |
 | **`V`** | Cycle through the 6 **Scenes** (`Afterglow` → `Midnight` → `Opal` → `Tide` → `Eclipse` → `Vinyl`) |
 | **`L`** | Cycle **Lyric layout** (`Flow` → `Focus` → `Scene`) |
@@ -175,7 +204,7 @@ Immersive mode expands to fill the monitor containing the widget (covering the t
 | **`R`** | Toggle **Loop line** (phrase repeat) for the current synced lyric |
 | **`B`** | Emit a **light burst** without revealing hidden player controls |
 | **`Space`** | Play / Pause *(or activate the focused button)* |
-| **`Tab`** / **Arrow keys** | Keyboard navigation with local focus highlight cue |
+| **Tab** | Move focus between controls. Text fields and sliders keep their own editing keys. |
 
 ---
 

@@ -19,7 +19,7 @@ public partial class WidgetWindow
     private DockLayout _dragFromDock;
     private Rect _floatingBounds;
     private bool _dockDetailsOpen;
-    private const double TopPlayerWidth = 348;
+    private const double TopPlayerWidth = 378;
     private const double TopPlayerHeight = 50;
     private const double TopDetailsHeight = 119;
     private const double EdgeTabWidth = 34;
@@ -135,6 +135,13 @@ public partial class WidgetWindow
         MinWidth = MinHeight = 0;
         Width = top ? Math.Min(TopPlayerWidth, Math.Max(200, work.Width / dpi.M11 - 16)) : EdgeTabWidth;
         Height = top ? TopPlayerHeight : EdgeTabHeight;
+        if (top)
+        {
+            // Keep a usable metadata/Exit Ghost slot even at very high display scaling.
+            DockElapsedText.Visibility = Width >= 350 ? Visibility.Visible : Visibility.Collapsed;
+            DockThumbnail.Visibility = Width >= 305 ? Visibility.Visible : Visibility.Collapsed;
+            DockPreviousButton.Visibility = DockNextButton.Visibility = Width >= 270 ? Visibility.Visible : Visibility.Collapsed;
+        }
         UpdateLayout();
 
         if (!_verify && _source is { } source)
@@ -144,6 +151,7 @@ public partial class WidgetWindow
             NativeGlass.MoveWindow(source.Handle, origin.X, origin.Y);
         }
 
+        UpdateGhostWindowStyle();
         UpdateTickInterval();
         RenderPosition();
         RefreshPlaybackTimer();
@@ -163,6 +171,7 @@ public partial class WidgetWindow
         var anchor = source is null ? null : NativeGlass.WindowBounds(source.Handle);
         var dpi = DockScale;
         _dockLayout = DockLayout.Floating;
+        UpdateGhostWindowStyle();
         _settings = _settings with { LastDock = "Floating" };
         SetDockDetails(false);
         EdgeTabSurface.Visibility = TopPlayerSurface.Visibility = Visibility.Collapsed;
@@ -244,9 +253,11 @@ public partial class WidgetWindow
         DockAt(DockLayout.TopPlayer, work, work.Top);
         Require(TopPlayerSurface.IsVisible && !GlassSurface.IsVisible && !EdgeTabSurface.IsVisible &&
             DockTrackTitle.Text == TrackTitle.Text && DockTrackArtist.Text == _snapshot.Artist &&
-            DockPlayButton.IsEnabled && DockPreviousButton.IsEnabled && DockNextButton.IsEnabled &&
+            DockPlayButton.IsEnabled && DockPreviousButton.IsEnabled && DockNextButton.IsEnabled && DockImmersiveButton.IsVisible &&
             DockProgressScale.ScaleX is > 0 and < 1 && _tick.Interval.TotalMilliseconds == 200,
             "Top player shows current metadata and working controls with a reduced update rate");
+        Require(DockImmersiveButton.ActualWidth >= 26 && AutomationProperties.GetAcceleratorKey(DockImmersiveButton) == "F11",
+            "Top dock exposes one-click immersive mode without expanding the player");
         Require(DockWave.Data is { Bounds.Height: > 1 } && ReferenceEquals(DockWave.Fill, PlaybackWave.Fill),
             "Top dock uses the selected waveform colors and renders a real wave");
         Require(ReferenceEquals(DockPlayButton.Style, DockPreviousButton.Style) &&

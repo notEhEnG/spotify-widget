@@ -5,6 +5,8 @@ using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using System.Windows.Media.Effects;
+using System.Windows.Media.Imaging;
 using Cadence.Core;
 
 namespace Cadence.Windows;
@@ -17,16 +19,16 @@ internal sealed class ImmersiveLyrics : Grid
     private readonly StackPanel[] _pairs = new StackPanel[7];
     private EnglishLines? _english;
     private static readonly Brush SubtitleBrush = new SolidColorBrush(Color.FromRgb(229, 234, 245));
-    private static readonly Brush CaptionShade = new RadialGradientBrush
+    private static readonly DropShadowEffect Shadow = new()
     {
-        Center = new Point(.5, .63), GradientOrigin = new Point(.5, .63), RadiusX = .44, RadiusY = .47,
-        GradientStops =
-        {
-            new(Color.FromArgb(60, 6, 9, 20), 0),
-            new(Color.FromArgb(109, 6, 9, 20), .46),
-            new(Color.FromArgb(0, 6, 9, 20), 1)
-        }
+        BlurRadius = 5, ShadowDepth = 1.6, Direction = 270, Color = Colors.Black, Opacity = .68
     };
+    private readonly Border _scrim = new() { IsHitTestVisible = false };
+    private BitmapSource? _lastCover;
+    private double _brightness;
+    private double _scale = 1;
+    internal double ScrimOpacity => _scrim.Opacity;
+    internal double TextScale => _scale;
     private readonly Canvas _stage = new() { IsHitTestVisible = false };
     private readonly TextBlock _plain = Words(FontWeights.SemiBold);
     private readonly TextBlock _title = Words(FontWeights.Bold);
@@ -86,6 +88,8 @@ internal sealed class ImmersiveLyrics : Grid
     public ImmersiveLyrics()
     {
         ClipToBounds = true;
+        Children.Add(_scrim);
+        _empty.Effect = Shadow;
         for (int i = 0; i < _lines.Length; i++)
         {
             var line = Words(FontWeights.Bold);
@@ -142,6 +146,55 @@ internal sealed class ImmersiveLyrics : Grid
         _stage.LostMouseCapture += (_, _) => _pressed = null;
         SizeChanged += (_, _) => ArrangeLyrics(false);
     }
+
+    internal void Readability(string scale, string scene, BitmapSource? cover, double dim)
+    {
+        if (!ReferenceEquals(cover, _lastCover))
+        {
+            _lastCover = cover;
+            _brightness = 0;
+            if (cover is { PixelWidth: > 0, PixelHeight: > 0 })
+            {
+                // Once per cover, on a small downsample, never in the animation loop.
+                var thumbnail = new TransformedBitmap(cover, new ScaleTransform(12d / cover.PixelWidth, 12d / cover.PixelHeight));
+                var gray = new FormatConvertedBitmap(thumbnail, PixelFormats.Gray8, null, 0);
+                var bytes = new byte[gray.PixelWidth * gray.PixelHeight];
+                gray.CopyPixels(bytes, gray.PixelWidth, 0);
+                foreach (byte value in bytes) _brightness += value;
+                _brightness /= bytes.Length * 255d;
+            }
+        }
+        double opacity = ImmersiveRules.ScrimOpacity(scene, _brightness, dim);
+        if (_scrim.Opacity != opacity) _scrim.Opacity = opacity;
+        double factor = ImmersiveRules.Scale(scale);
+        if (_scale == factor) return;
+        _scale = factor;
+        ArrangeLyrics(false);
+    }
+
+    private static RadialGradientBrush Shade(double radiusY)
+    {
+        var shade = new RadialGradientBrush
+        {
+            RadiusX = .78, RadiusY = radiusY,
+            GradientStops =
+            {
+                new(Color.FromRgb(6, 9, 17), 0), new(Color.FromRgb(6, 9, 17), .62),
+                new(Color.FromArgb(135, 6, 9, 17), .78), new(Color.FromArgb(0, 6, 9, 17), 1)
+            }
+        };
+        shade.Freeze();
+        return shade;
+    }
+
+    private static readonly Brush FlowShade = Shade(.39);
+    private static readonly Brush FocusShade = Shade(.75);
+    private static readonly Brush PlainShade = Shade(1.4);
+    private static readonly Brush FeatherEdges = new LinearGradientBrush(new GradientStopCollection
+    {
+        new(Colors.Transparent, 0), new(Colors.Black, .06),
+        new(Colors.Black, .94), new(Colors.Transparent, 1)
+    }, new Point(0, 0), new Point(1, 0));
 
     internal void SetLayout(string layout)
     {
@@ -269,10 +322,12 @@ internal sealed class ImmersiveLyrics : Grid
         CurrentLine = null;
         double width = ActualWidth, height = ActualHeight;
         if (Layout == "Scene" || width < 1 || height < 1) return;
-        double size = Math.Clamp(Math.Min(width * 0.059, height * 0.078), 20, 156);
+        // Keep the turntable and side panels free of a hard vertical seam.
+        _scrim.OpacityMask = Margin.Left > 0 || Margin.Right > 0 ? FeatherEdges : null;
+        double size = Math.Clamp(Math.Min(width * 0.059, height * 0.078), 20, 156) * _scale;
         if (_document?.IsSynced != true)
         {
-            Background = null;
+            _scrim.Background = PlainScroll.IsVisible ? PlainShade : FocusShade;
             _empty.Width = width * 0.8;
             _title.FontSize = size * 0.82;
             _detail.FontSize = Math.Max(15, size * 0.36);
@@ -295,7 +350,7 @@ internal sealed class ImmersiveLyrics : Grid
         bool paired = false;
         for (int i = Math.Max(0, center - 2); i <= Math.Min(center + 2, lyrics.Count - 1); ++i)
             if (_english?.Captions[i] != null) paired = true;
-        Background = paired && !focus ? CaptionShade : null;
+        _scrim.Background = focus ? FocusShade : FlowShade;
         bool narrow = paired && size < 35;
         double gap = height * (paired ? (narrow ? .031 : .024) : .055);
         double middle = Place(center, 0, 0);
@@ -323,6 +378,7 @@ internal sealed class ImmersiveLyrics : Grid
                 return 0;
             }
             if (distance == 0) CurrentLine = line;
+            pair.Effect = distance == 0 ? Shadow : null;
             line.Tag = distance <= (focus ? 0 : 2) ? index : null;
             pair.Visibility = Visibility.Visible;
             line.Text = string.IsNullOrWhiteSpace(lyrics[index].Text) ? "♪" : lyrics[index].Text;
@@ -345,8 +401,8 @@ internal sealed class ImmersiveLyrics : Grid
                 MeasurePair(Math.Max(16, size * Math.Sqrt(limit / pair.DesiredSize.Height)));
             double natural = pair.DesiredSize.Height;
             scale *= Math.Min(1, limit / Math.Max(1, natural));
-            double opacity = distance switch { 0 => _activeIndex < 0 ? 0.58 : 1, 1 => 0.61, 2 => 0.36, _ => 0 };
-            if (paired && distance is 1 or 2) opacity = distance == 1 ? .68 : .48;
+            double opacity = distance switch { 0 => 1, 1 => .76, 2 => .59, _ => 0 };
+            if (paired && distance is 1 or 2) opacity = distance == 1 ? .80 : .65;
             double offset = edge + Math.Sign(edge) * natural * scale / 2;
             if (focus && distance > 0)
             {
